@@ -320,8 +320,7 @@ function executeSimpan(nominalBayar) {
     var tempItems = pendingPayload.items.map(function(it) {
       var itemTotal = it.qty * it.harga;
       var sisaVal = 0;
-      if (savedMethod === 'Hutang') sisaVal = itemTotal;
-      else if (nominalBayar < totalCart) sisaVal = itemTotal - (nominalBayar * (itemTotal / totalCart));
+      if (nominalBayar < totalCart) sisaVal = itemTotal - (nominalBayar * (itemTotal / totalCart));
 
       return {
         tanggal: dateStr,
@@ -333,7 +332,7 @@ function executeSimpan(nominalBayar) {
         harga: it.harga, // Ini adalah harga satuan box
         total: it.qty * it.harga,
         bayar: savedMethod,
-        status: (savedMethod === 'Hutang' || nominalBayar < totalCart ? 'Belum Lunas' : 'Lunas'),
+        status: (nominalBayar < totalCart ? 'Belum Lunas' : 'Lunas'),
         sisa: sisaVal,
         poin: 0
       };

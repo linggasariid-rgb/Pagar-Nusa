@@ -464,12 +464,7 @@ function simpanPenjualan(data) {
     const total = item.qty * item.harga;
     const cover = Math.min(sisaSaldoBayar, total);
     const rowSisa = total - cover;
-    let status;
-    if (data.pembayaran === 'Hutang') {
-      status = 'Belum Lunas';
-    } else {
-      status = rowSisa <= 0 ? 'Lunas' : 'Belum Lunas';
-    }
+    let status = rowSisa <= 0 ? 'Lunas' : 'Belum Lunas';
     sisaSaldoBayar -= cover;
 
     // Kembalian hanya dicatat di baris pertama nota untuk menghindari double counting di dashboard
@@ -1205,16 +1200,16 @@ function getTagihanData(startDateStr, endDateStr) {
   
   data.forEach(r => {
     if (!r[0]) return;
-    const rowDate = r[0] instanceof Date ? r[0] : new Date(r[0]);
+    const rowDate = safeParseDate(r[0]);
     if (isNaN(rowDate.getTime())) return;
 
     const sisaHutang = getSisaHutangValue(r);
     const status = String(r[9] || "").trim();
 
-    if (status === 'Belum Lunas' && sisaHutang > 0) {
+    if (status === 'Belum Lunas' && sisaHutang > 0) { // Hanya proses jika status 'Belum Lunas' DAN sisa hutang > 0
       // Filter Tanggal
-      if (startDate && rowDate < startDate) return;
-      if (endDate && rowDate > endDate) return;
+      if (startDate && rowDate.getTime() < startDate.getTime()) return;
+      if (endDate && rowDate.getTime() > endDate.getTime()) return;
 
       const dateFormatted = Utilities.formatDate(rowDate, "GMT+7", "dd/MM/yyyy");
       const key = r[3] ? String(r[3]).trim() : ""; // Gunakan Nama Customer yang di-trim sebagai Key
@@ -1237,7 +1232,7 @@ function getTagihanData(startDateStr, endDateStr) {
     }
   });
   
-  return Object.values(hutangMap);
+  return Object.values(hutangMap).filter(customer => customer.total > 0); // Pastikan hanya customer dengan total piutang > 0 yang dikembalikan
 }
 
 function updateStatusBayar(nama, nominalBayar, metode, activeUser) {

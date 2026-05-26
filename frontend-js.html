@@ -1011,7 +1011,6 @@ function viewInvoice(nota) {
   document.getElementById('invTanggal').innerText = first.tanggal;
 
   // Sembunyikan kontainer status untuk tampilan Rekap (Single Nota) sesuai permintaan
-  document.getElementById('invStatusContainer').classList.add('hidden');
   
   document.getElementById('invBtnPrint').classList.remove('hidden');
   document.getElementById('invBtnJpg').classList.remove('hidden');
@@ -1040,7 +1039,19 @@ function viewInvoice(nota) {
   };
 
   var sisaCont = document.getElementById('invSisaContainer');
-  if (sisaCont) sisaCont.classList.add('hidden');
+  if (sisaHutangNota > 0) {
+    document.getElementById('invStatusContainer').classList.remove('hidden');
+    document.getElementById('invNotaList').innerText = "BELUM LUNAS";
+    if (sisaCont) {
+      sisaCont.classList.remove('hidden');
+      document.getElementById('invSisa').innerText = rupiah(sisaHutangNota);
+      document.getElementById('invSisaLabel').innerText = "Sisa Hutang Nota Ini";
+    }
+  } else {
+    document.getElementById('invStatusContainer').classList.add('hidden');
+    if (sisaCont) sisaCont.classList.add('hidden');
+  }
+
   document.getElementById('invoiceModal').classList.remove('hidden');
 }
 
@@ -1451,11 +1462,13 @@ function renderTagihanTable() {
   if (!emptyState) { console.error("renderTagihanTable: emptyState not found!"); return; }
   if (!pagContainer) { console.error("renderTagihanTable: pagContainer not found!"); return; }
 
+  console.log("Data Mentah Tagihan:", listTagihan);
+
   var search = (searchInput.value || "").toLowerCase().trim();
   tbody.innerHTML = ''; 
 
   var filteredTagihan = (listTagihan || []).filter(function(t) { // Pastikan t.nama adalah string
-    return String(t.nama || "").toLowerCase().indexOf(search) !== -1;
+    return String(t.nama || "").toLowerCase().includes(search);
   });
 
   // Hitung total dari seluruh data yang terfilter (bukan cuma yang muncul di halaman aktif)
