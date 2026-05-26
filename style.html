@@ -1,0 +1,225 @@
+<!-- 
+  If moving to production: Remove 'type="text/tailwindcss"' and replace 
+  this block with the output of the Tailwind CLI compiler.
+-->
+<style type="text/tailwindcss">
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+    
+    @media (min-width: 1024px) {
+        html { font-size: 14px; } /* Mengecilkan skala UI global di laptop/desktop */
+    }
+
+    body { 
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        background-color: #1e3a8a; /* Fallback warna biru tua */
+        min-height: 100vh;
+        max-width: 100vw;
+        overflow-x: hidden;
+    }
+
+    /* Implementasi Background Image dari Google Drive Thumbnail */
+    body::before {
+        content: "";
+        position: fixed;
+        top: 0; left: 0; width: 100%; height: 100%;
+        z-index: -1;
+        background-image: url('https://drive.google.com/thumbnail?id=1fTvYbRtFM_-AqBfmxAge0ki8iW61BJI9&sz=w1920');
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+    }
+    
+    .card { @apply bg-white p-3 lg:p-3.5 rounded-3xl shadow-sm border border-gray-100 flex flex-col gap-2.5 transition-all duration-300 hover:shadow-xl hover:-translate-y-1; }
+    .content { @apply flex-1 p-6 pt-24 lg:pt-4 lg:px-12 lg:py-0 bg-transparent transition-all min-w-0 overflow-x-hidden; }
+    
+    /* Responsive Sidebar Logic */
+    aside { 
+        @apply fixed inset-y-0 left-0 z-[1400] flex flex-col overflow-x-hidden h-screen border-none;
+        width: 0; /* Default: Sembunyi */
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        transition: width 0.3s ease, height 0.4s ease, padding 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    /* TAMPILAN 1: Desktop (Large Screens 1024px+) - Autohide Sensor Hover */
+    @media (min-width: 1024px) {
+        aside { 
+            width: 12px; /* Sensor hover tipis */
+            background-color: transparent !important;
+            box-shadow: none !important;
+        }
+        /* Sembunyikan isi secara total saat sidebar tertutup untuk hilangkan "garis hitam" */
+        aside > * { 
+            opacity: 0; 
+            pointer-events: none; 
+            transition: opacity 0.2s ease; 
+        }
+        aside:hover, body.sidebar-active aside { 
+            width: 18rem; 
+            @apply px-4 bg-gray-900 shadow-2xl !important; 
+        }
+        aside:hover > *, body.sidebar-active aside > * { 
+            opacity: 1; 
+            pointer-events: auto; 
+        }
+    }
+
+    /* TAMPILAN 2: HP (Layar Kecil < 768px) - Dropdown dari Atas */
+    @media (max-width: 767px) {
+        aside {
+            @apply inset-x-0 top-16 bottom-auto w-full;
+            height: 0;
+            width: 100% !important;
+            background-color: #111827;
+        }
+        body.sidebar-active aside {
+            height: calc(100vh - 4rem);
+            @apply px-6 py-8 !important;
+            padding-bottom: calc(2rem + env(safe-area-inset-bottom)) !important;
+            width: 100% !important;
+        }
+        /* Sembunyikan header internal sidebar di mobile karena sudah ada Top Nav */
+        aside > div:first-child { @apply hidden; }
+    }
+
+    /* State saat Sidebar Aktif via Tombol (Desktop & Tablet) */
+    @media (min-width: 768px) {
+        body.sidebar-active aside { 
+            width: 18rem; 
+            @apply px-4 bg-gray-900 shadow-2xl !important; 
+        }
+    }
+    /* Overlay hanya muncul di HP/Tablet saat sidebar terbuka */
+    @media (max-width: 1023px) {
+        body.sidebar-active .sidebar-overlay { @apply block; }
+    }
+    .sidebar-overlay { @apply hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[1300]; }
+    
+    .sidebar-btn { @apply w-full text-left px-4 py-3.5 rounded-2xl hover:bg-gray-800 transition-all mb-2 flex items-center gap-3 text-gray-400 font-semibold text-sm; }
+    .sidebar-btn.active { @apply bg-white text-black shadow-xl shadow-black/10; }
+    .sidebar-btn.active svg { @apply text-black; }
+    
+    input, select { @apply w-full p-3 md:p-3.5 border border-gray-200 rounded-2xl focus:ring-4 focus:ring-black/5 focus:border-black outline-none transition-all bg-white text-gray-900 font-semibold; }
+    input[readonly] { @apply bg-gray-50 cursor-not-allowed border-gray-100 text-gray-400; }
+    label { @apply text-[11px] font-bold text-gray-700 uppercase tracking-widest mb-1 ml-1; }
+    
+    .dropdown-content { @apply absolute z-[100] w-full mt-1 bg-white rounded-2xl shadow-2xl border border-gray-200 max-h-60 overflow-y-auto animate-[fadeIn_0.2s_ease-out]; }
+
+    .page-section { @apply animate-[fadeIn_0.4s_ease-out]; }
+    @keyframes fadeIn { 
+      from { opacity: 1; transform: translateY(20px); } 
+      to { opacity: 1; transform: translateY(0); } 
+    }
+
+    /* Agar baris baru (\n) pada pesan notifikasi terbaca */
+    #notifMessage { white-space: pre-wrap; }
+    
+    /* Modal Pop Animation */
+    @keyframes popIn {
+      0% { opacity: 1; transform: scale(0.95) translateY(30px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    @keyframes marquee {
+      0% { transform: translateX(100%); }
+      100% { transform: translateX(-100%); }
+    }
+    
+    /* Seamless Marquee Kiri ke Kanan (LTR) */
+    @keyframes marquee-ltr {
+      0% { transform: translateX(-50%); }
+      100% { transform: translateX(0%); }
+    }
+    
+    .marquee-photo-container {
+      @apply relative flex overflow-hidden py-4;
+    }
+
+    .marquee-photo-track {
+      @apply flex gap-6 w-fit;
+    }
+
+    .animate-marquee-ltr {
+      animation: marquee-ltr 40s linear infinite;
+    }
+
+    .animate-marquee-ltr:hover {
+      animation-play-state: paused;
+    }
+
+    .marquee-item {
+      @apply h-36 w-36 md:h-44 md:w-44 flex-shrink-0 rounded-3xl object-cover shadow-lg border-4 border-white cursor-pointer hover:scale-110 hover:shadow-2xl transition-all duration-500;
+    }
+
+    .animate-marquee {
+      display: inline-block;
+      white-space: nowrap;
+      animation: marquee 30s linear infinite;
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { @apply bg-gray-200 rounded-full; }
+
+    /* Utility for custom scrollbar in sidebar */
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      @apply bg-gray-700;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track { @apply bg-transparent; }
+
+    /* Print Styles for PDF Export */
+    @media print {
+      body { background: white !important; color: black !important; }
+      
+      /* Sembunyikan elemen UI navigasi */
+      #mobile-top-nav, .sidebar-overlay, .no-print, button, #login-screen, aside, header {
+        display: none !important;
+      }
+
+      /* Pastikan container utama tetap ada tetapi tanpa padding/background yang mengganggu */
+      #app-container, .content, .page-section {
+        display: block !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      
+      /* Reset Modal agar muncul sebagai halaman print biasa (bukan fixed overlay) */
+      #invoiceModal {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        max-height: none !important;
+        overflow: visible !important;
+        background: white !important;
+      }
+      
+      /* Khusus area capture PO agar mengambil seluruh halaman saat diprint */
+      #poCaptureArea {
+        display: block !important;
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        border: none !important;
+        box-shadow: none !important;
+        transform: none !important;
+      }
+      
+      #invoiceModal > div {
+        max-height: none !important;
+        overflow: visible !important;
+        box-shadow: none !important;
+        border: none !important;
+        width: 100% !important;
+      }
+      
+      #invoiceModal .overflow-y-auto { max-height: none !important; overflow: visible !important; }
+      #receiptCaptureArea, #poCaptureArea { border: none !important; box-shadow: none !important; width: 100% !important; }
+      @page { margin: 0.5cm; }
+    }
+
+    /* Floating Hamburger Animation */
+    #floating-hamburger {
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+</style>

@@ -1,0 +1,569 @@
+<script>
+function handleCustomerInput() {
+  var val = document.getElementById('customer').value;
+  var suggestions = document.getElementById('customerSuggestions');
+  if (!suggestions) { console.error("customerSuggestions element not found!"); return; }
+
+  var searchVal = val.toLowerCase().trim();
+  
+  var match = null;
+  for(var i=0; i<masterCustomerData.length; i++) {
+    if(masterCustomerData[i].nama.toLowerCase().trim() === searchVal) { match = masterCustomerData[i]; break; }
+  }
+
+  var jenisSelect = document.getElementById('jenis');
+  var badge = document.getElementById('mainCustBadge');
+  var photoContainer = document.getElementById('mainPhotoThumbContainer');
+  var photoEl = document.getElementById('mainCustomerThumb');
+
+  // RESET TOTAL: Jika input kosong, hilangkan foto dan badge
+  if (val.trim() === "") {
+    if (photoContainer) photoContainer.classList.add('hidden');
+    if (badge) badge.classList.add('hidden');
+    jenisSelect.disabled = false;
+    jenisSelect.classList.remove('bg-gray-50', 'cursor-not-allowed');
+  }
+
+  if (match) {
+    // Jika ditemukan: Isi Jenis secara otomatis dan kunci
+    jenisSelect.value = match['Type Customer'];
+    jenisSelect.disabled = true;
+    jenisSelect.classList.add('bg-gray-50', 'cursor-not-allowed');
+    badge.classList.add('hidden');
+    
+    if (match.Photo) {
+      photoEl.src = convertDriveUrl(match.Photo);
+      photoContainer.classList.remove('hidden');
+    } else {
+      photoContainer.classList.add('hidden');
+    }
+  } else {
+    // Jika tidak ditemukan: Buka kunci pilihan Jenis
+    jenisSelect.disabled = false;
+    jenisSelect.classList.remove('bg-gray-50', 'cursor-not-allowed');
+    if (val.trim() !== "") {
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+      jenisSelect.value = '';
+    }
+    if (photoContainer) photoContainer.classList.add('hidden');
+  }
+
+  // Logika Dropdown Autocomplete
+  // Menghapus syarat searchVal.length > 0 agar sugesti muncul saat kursor fokus (meski kosong)
+  if (!match) { 
+    var matches = masterCustomerData.filter(function(c) {
+      // HANYA tampilkan customer yang statusnya AKTIF di form penjualan
+      return (c.Status === 'aktif') && (c.nama || "").toLowerCase().trim().indexOf(searchVal) !== -1;
+    }).slice(0, 10); 
+
+    if (matches.length > 0) {
+      suggestions.innerHTML = matches.map(function(c) {
+        var safeName = c.nama.replace(/'/g, "\\'");
+        var imgUrl = convertDriveUrl(c.Photo);
+        return '<div class="px-5 py-3 hover:bg-gray-50 cursor-pointer border-b border-gray-50 last:border-none flex items-center justify-between" ' +
+             'onclick="selectCustomer(\'' + safeName + '\')">' +
+          '<div>' +
+            '<div class="font-bold text-gray-800 text-sm">' + esc(c.nama) + '</div>' +
+            '<div class="flex items-center gap-2">' +
+              '<span class="text-[9px] text-gray-400 uppercase tracking-widest font-semibold">' + esc(c['Type Customer']) + '</span>' +
+              (c.Kontak ? '<span class="text-[9px] text-blue-500 font-medium">(' + esc(c.Kontak) + ')</span>' : '') +
+            '</div>' +
+          '</div>' +
+          (c.Photo ? '<img src="' + imgUrl + '" class="w-8 h-8 rounded-lg object-cover">' : '') +
+        '</div>';
+      }).join('');
+      suggestions.classList.remove('hidden');
+      console.log("handleCustomerInput: Suggestions rendered and shown. Matches:", matches.length);
+    } else {
+      suggestions.classList.add('hidden');
+      console.log("handleCustomerInput: No matches found, suggestions hidden.");
+    }
+  } else {
+    suggestions.classList.add('hidden');
+    console.log("handleCustomerInput: Exact match found, suggestions hidden.");
+  }
+}
+
+function selectCustomer(nama) {
+  var input = document.getElementById('customer');
+  input.value = nama;
+  document.getElementById('customerSuggestions').classList.add('hidden');
+  handleCustomerInput(); // Update UI (badge, photo, dsb) secara otomatis
+
+  // Otomatis munculkan pop-up foto untuk verifikasi identitas (mencegah salah input nama mirip)
+  var match = masterCustomerData.find(function(c) { 
+    return (c.nama || "").toLowerCase().trim() === nama.toLowerCase().trim(); 
+  });
+  
+  if (match && match.Photo) {
+    showPhotoModal(convertDriveUrl(match.Photo), "Verifikasi Customer: " + match.nama);
+  }
+}
+
+function handleCustomerChange() {
+  var val = document.getElementById('customer').value.trim();
+  if (val === "") return;
+  
+  setTimeout(function() {
+    var currentVal = document.getElementById('customer').value.trim();
+    var searchMatch = currentVal.toLowerCase().trim();
+    var match = null;
+    for(var i=0; i<masterCustomerData.length; i++) {
+      if(masterCustomerData[i].nama.toLowerCase().trim() === searchMatch) { match = masterCustomerData[i]; break; }
+    }
+    if (!match && currentVal !== "") {
+      document.getElementById('modalCustName').value = currentVal;
+      document.getElementById('newCustomerModal').classList.remove('hidden');
+    }
+  }, 200);
+}
+
+function tambahItem() {
+  var pNama = document.getElementById('produk').value;
+  var qty = Number(document.getElementById('qty').value);
+  var harga = Number(document.getElementById('harga').value);
+  if (!pNama || qty <= 0) return showNotification("Lengkapi Data", "Pilih produk dan masukkan jumlah yang benar.", "info");
+  
+  // Cari data produk untuk mendapatkan satuanUtama (penting untuk server-side point)
+  var pData = produkData.find(function(x) { return x.nama === pNama; });
+  var satuan = pData ? pData.satuanUtama : "Box";
+
+  keranjang.push({ nama: pNama, qty: qty, harga: harga, satuan: satuan });
+  
+  renderKeranjang();
+  document.getElementById('produk').value = ''; 
+  var stokLabel = document.getElementById('stokInfoLabel');
+  if (stokLabel) stokLabel.classList.add('hidden');
+  document.getElementById('qty').value = '';
+  document.getElementById('totalItem').value = rupiah(0); // Reset total item
+}
+
+function renderKeranjang() {
+  var c = document.getElementById('cartItems');
+  var s = document.getElementById('cartSection');
+  c.innerHTML = ''; var gt = 0;
+
+  // Pastikan dropdown selalu diperbarui meskipun keranjang kosong
+  renderProductDropdown();
+
+  if (keranjang.length === 0) {
+    return s.classList.add('hidden');
+  }
+
+  s.classList.remove('hidden');
+  for (var i = 0; i < keranjang.length; i = i + 1) {
+    var item = keranjang[i];
+    var sub = item.qty * item.harga; gt += sub;
+    var itemHtml = '<div class="flex justify-between items-center p-4 bg-gray-50 rounded-2xl border border-gray-100">' +
+        '<div><p class="font-bold text-gray-800">' + esc(item.nama) + '</p><p class="text-[10px] text-gray-400">' + item.qty + ' x ' + rupiah(item.harga) + '</p></div>' +
+        '<div class="flex items-center gap-4"><p class="font-bold">' + rupiah(sub) + '</p><button onclick="hapusItemKeKeranjang(' + i + ')" class="text-red-400 hover:text-red-600">✕</button></div>' +
+      '</div>';
+    c.insertAdjacentHTML('beforeend', itemHtml);
+  }
+  document.getElementById('grandTotal').innerText = rupiah(gt);
+}
+
+function hapusItemKeKeranjang(index) {
+  var item = keranjang[index];
+  if (!item) return;
+  showConfirm("Hapus Item?", "Apakah Anda yakin ingin menghapus " + item.nama + " dari keranjang?", function() {
+    keranjang.splice(index, 1);
+    renderKeranjang();
+  });
+}
+
+var pendingPayload = null;
+function simpan() {
+  var cNama = document.getElementById('customer').value.trim();
+  var jenis = document.getElementById('jenis').value;
+  if (keranjang.length === 0 || !cNama || !jenis) return showNotification("Data Belum Lengkap", "Pastikan customer dipilih dan keranjang tidak kosong.", "info");
+  
+  var searchSimpan = cNama.toLowerCase().trim();
+  var match = null;
+  for(var i=0; i<masterCustomerData.length; i++){
+    if(masterCustomerData[i].nama.toLowerCase().trim() === searchSimpan) { match = masterCustomerData[i]; break; }
+  }
+  if (!match) return showNotification("Customer Tidak Valid", "Silahkan pilih customer dari daftar atau daftarkan baru.", "error");
+
+  var currentUser = sessionStorage.getItem('sin_user') || 'Unknown';
+  var bayarMethod = document.getElementById('pembayaran').value;
+  
+  // Siapkan data transaksi untuk disimpan sementara
+  pendingPayload = {
+    nota: document.getElementById('nota').value,
+    jenis: jenis,
+    customerNama: cNama,
+    pembayaran: bayarMethod,
+    items: JSON.parse(JSON.stringify(keranjang)), 
+    user: currentUser
+  };
+  
+  // Sekarang selalu munculkan modal agar metode bisa dikoreksi jika terjadi kesalahan input di awal
+  var total = keranjang.reduce(function(sum, item) { return sum + (item.qty * item.harga); }, 0);
+  openDirectPaymentModal(total);
+}
+
+var currentDirectTotal = 0;
+function openDirectPaymentModal(total) {
+  currentDirectTotal = total;
+  var method = (pendingPayload && pendingPayload.pembayaran) || 'Cash';
+  document.getElementById('dpTotalTagihan').innerText = rupiah(total);
+  
+  // Sinkronkan metode pembayaran di modal dengan pilihan awal dari form utama
+  var methodSelect = document.getElementById('dpMethod');
+  if (methodSelect) methodSelect.value = method;
+
+  // Default nominal: 0 untuk hutang, bayar pas untuk cash/transfer
+  document.getElementById('dpAmountReceived').value = method === 'Hutang' ? 0 : total;
+
+  document.getElementById('dpResultContainer').classList.add('hidden');
+  document.getElementById('directPaymentModal').classList.remove('hidden');
+  
+  calculateDirectPayment();
+  setTimeout(function() { document.getElementById('dpAmountReceived').focus(); }, 100);
+}
+
+function calculateDirectPayment() {
+  var method = document.getElementById('dpMethod').value;
+  var labelEl = document.getElementById('dpAmountLabel');
+  if (labelEl) {
+    labelEl.innerText = method === 'Transfer' ? 'Nominal Transfer Masuk (Rp)' : 
+                       method === 'Hutang' ? 'DP / Uang Muka (Rp)' : 'Uang Cash Diterima (Rp)';
+  }
+
+  var received = Number(document.getElementById('dpAmountReceived').value) || 0;
+  var diff = received - currentDirectTotal;
+  var container = document.getElementById('dpResultContainer');
+  var label = document.getElementById('dpResultLabel');
+  var value = document.getElementById('dpResultValue');
+
+  if (received === 0) {
+    container.classList.add('hidden');
+    return;
+  }
+
+  container.classList.remove('hidden');
+  if (diff >= 0) {
+    container.className = "p-4 rounded-2xl border border-green-100 bg-green-50 flex justify-between items-center text-green-700";
+    label.innerText = "KEMBALIAN";
+    value.innerText = rupiah(diff);
+  } else {
+    container.className = "p-4 rounded-2xl border border-amber-100 bg-amber-50 flex justify-between items-center text-amber-700";
+    label.innerText = "SISA HUTANG";
+    value.innerText = rupiah(Math.abs(diff));
+  }
+}
+
+function confirmDirectPayment() {
+  var received = Number(document.getElementById('dpAmountReceived').value) || 0;
+  if (received < 0) return showNotification("Input Salah", "Nominal tidak valid.", "info");
+  
+  // Ambil metode final dari modal (mengizinkan perubahan di detik terakhir)
+  if (pendingPayload) {
+    pendingPayload.pembayaran = document.getElementById('dpMethod').value;
+  }
+
+  executeSimpan(received);
+}
+
+function executeSimpan(nominalBayar) {
+  if (!pendingPayload) return;
+  
+  var btn = document.getElementById('btnSimpan');
+  var btnModal = document.getElementById('btnConfirmDirectPay');
+  
+  btn.disabled = true; btn.innerText = "PROSES...";
+  if (btnModal) { btnModal.disabled = true; btnModal.innerText = "MENYIMPAN..."; }
+
+  var savedNota = pendingPayload.nota;
+  var savedMethod = pendingPayload.pembayaran;
+
+  pendingPayload.nominalBayar = nominalBayar;
+
+  google.script.run
+    .withSuccessHandler(function(res) {
+    closeDirectPaymentModal();
+    showNotification("Transaksi Berhasil", res.message, "success");
+    document.getElementById('jenis').value = '';
+    document.getElementById('jenis').disabled = false;
+    document.getElementById('jenis').classList.remove('bg-gray-50', 'cursor-not-allowed');
+    document.getElementById('customer').value = '';
+    document.getElementById('mainCustBadge').classList.add('hidden');
+    document.getElementById('mainPhotoThumbContainer').classList.add('hidden');
+    document.getElementById('stokInfoLabel').classList.add('hidden');
+    
+    keranjang = [];
+    renderKeranjang();
+    
+    document.getElementById('pembayaran').value = 'Cash';
+    document.getElementById('produk').value = ''; 
+    document.getElementById('qty').value = ''; 
+    document.getElementById('harga').value = '';
+    document.getElementById('grandTotal').innerText = rupiah(0);
+    document.getElementById('totalItem').value = rupiah(0);
+    document.getElementById('nota').value = '';
+    
+    loadNota();
+    refreshAppData(true); // Paksa ambil data terbaru (stok, omzet) ke server
+    btn.disabled = false;
+    btn.innerHTML = "KONFIRMASI & SIMPAN";
+    if (btnModal) { btnModal.disabled = false; btnModal.innerText = "SIMPAN TRANSAKSI"; }
+
+    // Suntik data ke cache lokal secara manual agar viewInvoice bisa langsung menemukannya
+    // Ini mencegah pesan "Data Belum Siap" saat koneksi sedang lambat
+    var now = new Date();
+    var dateStr = now.toLocaleDateString('id-ID') + " " + now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+    var totalCart = pendingPayload.items.reduce(function(s, i) { return s + (i.qty * i.harga); }, 0);
+
+    var tempItems = pendingPayload.items.map(function(it) {
+      var itemTotal = it.qty * it.harga;
+      var sisaVal = 0;
+      if (savedMethod === 'Hutang') sisaVal = itemTotal;
+      else if (nominalBayar < totalCart) sisaVal = itemTotal - (nominalBayar * (itemTotal / totalCart));
+
+      return {
+        tanggal: dateStr,
+        nota: savedNota,
+        jenis: pendingPayload.jenis,
+        nama: pendingPayload.customerNama,
+        produk: it.nama,
+        qty: it.qty,
+        harga: it.harga, // Ini adalah harga satuan box
+        total: it.qty * it.harga,
+        bayar: savedMethod,
+        status: (savedMethod === 'Hutang' || nominalBayar < totalCart ? 'Belum Lunas' : 'Lunas'),
+        sisa: sisaVal,
+        poin: 0
+      };
+    });
+    
+    // Tambahkan ke daftar global agar bisa difilter oleh viewInvoice
+    listRekap = tempItems.concat(listRekap);
+    listDetail = tempItems.concat(listDetail);
+
+    // Otomatis tampilkan Digital Receipt jika metode Cash atau Transfer
+    if (savedMethod === 'Cash' || savedMethod === 'Transfer') {
+      // Berikan jeda singkat 300ms untuk transisi UI yang mulus
+      setTimeout(function() { viewInvoice(savedNota); }, 300);
+    }
+    pendingPayload = null;
+  })
+    .withFailureHandler(function(error) {
+      showNotification("Kesalahan Simpan", "Gagal menyimpan transaksi. Coba lagi.", "error");
+      btn.disabled = false;
+      btn.innerHTML = "KONFIRMASI & SIMPAN";
+      if (btnModal) { btnModal.disabled = false; btnModal.innerText = "SIMPAN TRANSAKSI"; }
+    })
+    .saveData('penjualan', pendingPayload);
+}
+
+function registerCustomer() {
+  var nama = document.getElementById('modalCustName').value;
+  var jenis = document.getElementById('modalCustJenis').value;
+  var kontak = document.getElementById('modalCustKontak').value;
+  var btn = document.getElementById('btnRegSubmit');
+
+  btn.disabled = true;
+  btn.innerText = "Mendaftarkan...";
+
+  google.script.run
+    .withSuccessHandler(function(res) {
+      showNotification("Customer Terdaftar", res.message, "success");
+      loadMasterCustomers();
+      selectCustomer(nama); // Otomatis pilih customer yang baru didaftarkan
+      closeModal(); // Gunakan fungsi pembersih terpusat
+      btn.disabled = false;
+      btn.innerText = "Daftarkan Customer";
+    })
+    .withFailureHandler(function(error) {
+      showNotification("Gagal Daftar", "Tidak dapat mendaftarkan customer baru.", "error");
+      btn.disabled = false;
+      btn.innerText = "Daftarkan Customer";
+    })
+    .saveData('customer', { nama: nama, jenis: jenis, kontak: kontak, photo: currentPhoto });
+}
+
+var editCurrentPhoto = "";
+function openEditCustomerModal(nama) {
+  var customer = masterCustomerData.find(function(c) { return c.nama === nama; });
+  if (!customer) return;
+
+  document.getElementById('editCustOldName').value = nama;
+  document.getElementById('editCustName').value = customer.nama;
+  document.getElementById('editCustJenis').value = customer['Type Customer'];
+  document.getElementById('editCustKontak').value = customer.Kontak || '';
+  document.getElementById('editCustStatus').value = (customer.Status || 'aktif').toString().toLowerCase().trim();
+  editCurrentPhoto = customer.Photo || "";
+  document.getElementById('editCustPhotoPreview').src = convertDriveUrl(editCurrentPhoto) || 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+  
+  document.getElementById('editCustomerModal').classList.remove('hidden');
+}
+
+function closeEditCustomerModal() {
+  document.getElementById('editCustomerModal').classList.add('hidden');
+  editCurrentPhoto = "";
+}
+
+function handleEditPhoto(input) {
+  if (input.files && input.files[0]) {
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      resizeAndCompressImage(e.target.result, function(compressed) {
+        editCurrentPhoto = compressed;
+        document.getElementById('editCustPhotoPreview').src = compressed;
+      });
+    };
+    reader.readAsDataURL(input.files[0]);
+  }
+}
+
+function updateCustomer() {
+  var oldName = document.getElementById('editCustOldName').value;
+  var newName = document.getElementById('editCustName').value.trim();
+  var jenis = document.getElementById('editCustJenis').value;
+  var kontak = document.getElementById('editCustKontak').value;
+  var status = document.getElementById('editCustStatus').value;
+  var btn = document.getElementById('btnUpdateCustSubmit');
+  var currentUser = sessionStorage.getItem('sin_user');
+
+  if (!newName) return showNotification("Peringatan", "Nama tidak boleh kosong", "info");
+
+  btn.disabled = true; btn.innerText = "Menyimpan...";
+  google.script.run
+    .withSuccessHandler(function(res) {
+      showNotification("Berhasil", res.message, "success");
+      closeEditCustomerModal();
+      loadMasterCustomers();
+      btn.disabled = false; btn.innerText = "Simpan Perubahan";
+    })
+    .withFailureHandler(function(err) {
+      showNotification("Gagal Simpan", "Terjadi kesalahan: " + (err.message || err), "error");
+      btn.disabled = false; btn.innerText = "Simpan Perubahan";
+    })
+    .updateData('customer', { oldName: oldName, newName: newName, jenis: jenis, kontak: kontak, photo: editCurrentPhoto, status: status, admin: currentUser });
+}
+
+function deleteCustomer(nama) {
+  var currentUser = sessionStorage.getItem('sin_user');
+  showConfirm("Hapus Customer?", "Apakah Anda yakin ingin menghapus " + nama + "? Tindakan ini tidak dapat dibatalkan.", function() {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        showNotification("Terhapus", res.message, "success");
+        loadMasterCustomers();
+      })
+      .withFailureHandler(function(err) {
+        showNotification("Gagal Hapus", "Tidak dapat menghapus data: " + (err.message || err), "error");
+      })
+    .deleteData('customer', { nama: nama, admin: currentUser });
+  });
+}
+
+/**
+ * Membersihkan seluruh form input penjualan dan keranjang belanja.
+ */
+function batalTransaksi() {
+  var clearAction = function() {
+    document.getElementById('customer').value = '';
+    document.getElementById('jenis').value = '';
+    document.getElementById('jenis').disabled = false;
+    document.getElementById('jenis').classList.remove('bg-gray-50', 'cursor-not-allowed');
+    document.getElementById('mainCustBadge').classList.add('hidden');
+    document.getElementById('mainPhotoThumbContainer').classList.add('hidden');
+    document.getElementById('pembayaran').value = 'Cash';
+    document.getElementById('produk').value = '';
+    var stokLabel = document.getElementById('stokInfoLabel');
+    if (stokLabel) stokLabel.classList.add('hidden');
+    document.getElementById('qty').value = '';
+    document.getElementById('harga').value = '';
+    document.getElementById('totalItem').value = rupiah(0);
+    keranjang = [];
+    renderKeranjang();
+    renderProductDropdown(); // Reset dropdown produk setelah batal
+    loadNota();
+    showNotification("Dibatalkan", "Form input telah dibersihkan.", "info");
+  };
+
+  if (keranjang.length > 0 || document.getElementById('customer').value.trim() !== "") {
+    showConfirm("Batalkan Transaksi?", "Semua data input dan isi keranjang akan dihapus. Lanjutkan?", clearAction);
+  } else {
+    clearAction();
+  }
+}
+
+// --- MASTER PRODUK LOGIC ---
+function openAddProdukModal() {
+  document.getElementById('produkModalTitle').innerText = "Tambah Produk Baru";
+  document.getElementById('prodOldName').value = "";
+  document.getElementById('prodName').value = "";
+  document.getElementById('prodHarga').value = "";
+  document.getElementById('prodPoin').value = "";
+  document.getElementById('prodMinStok').value = "0";
+  document.getElementById('prodStokAwal').value = "0";
+  document.getElementById('prodStokAwalContainer').classList.remove('hidden');
+  document.getElementById('btnSaveProduk').innerText = "Simpan Produk";
+  document.getElementById('produkModal').classList.remove('hidden');
+}
+
+function openEditProdukModal(nama) {
+  var p = produkData.find(function(x) { return x.nama === nama; });
+  if (!p) return;
+  document.getElementById('produkModalTitle').innerText = "Edit Produk";
+  document.getElementById('prodOldName').value = p.nama;
+  document.getElementById('prodName').value = p.nama;
+  document.getElementById('prodHarga').value = p.hargaBox;
+  document.getElementById('prodPoin').value = p.poinPerBox;
+  document.getElementById('prodMinStok').value = p.stokMinimal;
+  document.getElementById('btnSaveProduk').innerText = "Update Produk";
+  document.getElementById('prodStokAwalContainer').classList.add('hidden');
+  document.getElementById('produkModal').classList.remove('hidden');
+}
+
+function closeProdukModal() { document.getElementById('produkModal').classList.add('hidden'); }
+
+function saveProduk() {
+  var oldName = document.getElementById('prodOldName').value;
+  var data = {
+    nama: document.getElementById('prodName').value.trim(),
+    harga: Number(document.getElementById('prodHarga').value),
+    poin: Number(document.getElementById('prodPoin').value),
+    minStok: Number(document.getElementById('prodMinStok').value),
+    stokAwal: Number(document.getElementById('prodStokAwal').value),
+    admin: sessionStorage.getItem('sin_user')
+  };
+
+  if (!data.nama || data.harga < 0) return showNotification("Input Salah", "Nama dan harga wajib diisi.", "info");
+
+  var btn = document.getElementById('btnSaveProduk');
+  btn.disabled = true; btn.innerText = "Menyimpan...";
+
+  data.oldName = oldName;
+  var serverFunction = oldName ? 'updateData' : 'saveData';
+
+  google.script.run
+    .withSuccessHandler(function(res) {
+      showNotification("Berhasil", res.message, "success");
+      closeProdukModal();
+      btn.disabled = false; btn.innerText = oldName ? "Update Produk" : "Simpan Produk";
+      refreshAppData(true, 'produk', renderProdukTable);
+    })
+    .withFailureHandler(function(err) {
+      showNotification("Gagal", err.message, "error");
+      btn.disabled = false; btn.innerText = oldName ? "Update Produk" : "Simpan Produk";
+    })
+    [serverFunction]('produk', data);
+}
+
+function deleteProduk(nama) {
+  var currentUser = sessionStorage.getItem('sin_user');
+  showConfirm("Hapus Produk?", "Anda yakin ingin menghapus " + nama + "?", function() {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        showNotification("Terhapus", res.message, "success");
+        refreshAppData(true, 'produk', renderProdukTable);
+      })
+      .deleteData('produk', { nama: nama, admin: currentUser });
+  });
+}
+</script>

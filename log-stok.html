@@ -1,0 +1,26 @@
+<div class="card overflow-x-auto lg:overflow-visible p-0 border-none shadow-xl">
+  <div class="px-8 py-6 border-b border-gray-50 flex justify-between items-center bg-white">
+    <h3 class="text-xl font-bold text-gray-900 tracking-tight">Log Mutasi Stok</h3>
+    <div class="w-80">
+      <div class="flex gap-2">
+        <input type="text" id="searchStokLog" oninput="renderStokLogs()" placeholder="Cari log produk..." class="!p-2.5 !text-xs !rounded-xl">
+        <button onclick="clearStokLogFilter()" class="bg-blue-600 text-white px-4 rounded-xl text-[10px] font-bold shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all">CARI</button>
+      </div>
+    </div>
+  </div>
+  <table class="w-full text-sm">
+    <thead class="bg-gray-50 text-gray-400 uppercase text-[10px] tracking-widest font-bold sticky top-16 lg:top-0 z-10 shadow-sm">
+      <tr>
+        <th class="text-left py-4 px-8">Waktu</th>
+        <th class="text-left py-4 px-4">Produk</th>
+        <th class="text-center py-4 px-4">Gerakan</th>
+        <th class="text-left py-4 px-4">Keterangan</th>
+        <th class="text-right py-4 px-8">Stok Akhir</th>
+        <th class="text-center py-4 px-4">No. PO</th>
+        <th class="text-center py-4 px-8">Aksi</th>
+      </tr>
+    </thead>
+    <tbody id="stokTableBody" class="divide-y divide-gray-50"></tbody>
+  </table>
+  <div id="stokLogsPagination" class="p-6 border-t border-gray-50 flex justify-center gap-2 bg-white"></div>
+</div>

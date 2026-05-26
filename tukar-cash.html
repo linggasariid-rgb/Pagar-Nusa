@@ -1,0 +1,93 @@
+<div class="space-y-6">
+  <div class="card p-6 bg-white shadow-xl">
+    <h3 class="text-xs font-black text-gray-800 uppercase tracking-widest mb-4">💸 Catat Tukar Cash (Tukar Saldo)</h3>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div>
+        <label>Nama Customer</label>
+        <input type="text" id="tcCust" placeholder="Nama yang menukar...">
+      </div>
+      <div>
+        <label>Uang Cash Diberikan (Rp)</label>
+        <input type="number" id="tcNominal" placeholder="Nominal yang kita kasih">
+      </div>
+      <div>
+        <label>Biaya Admin (Profit)</label>
+        <input type="number" id="tcFee" value="5000">
+      </div>
+      <div>
+        <label>Metode Masuk ke Toko</label>
+        <select id="tcMetode">
+          <option value="Transfer">Transfer Bank</option>
+          <option value="Cash">Tunai (Titip)</option>
+        </select>
+      </div>
+      <div class="md:col-span-4 flex items-end">
+        <button onclick="saveTukarCash()" class="w-full bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-xl hover:bg-blue-700 transition-all uppercase tracking-widest">
+          SIMPAN TRANSAKSI TUKAR CASH
+        </button>
+      </div>
+    </div>
+    <p class="text-[9px] text-gray-400 italic mt-3">*Sistem akan mengurangi Saldo Tunai dan menambah Saldo sesuai Metode Masuk.</p>
+  </div>
+
+  <div class="card overflow-x-auto lg:overflow-visible p-0 border-none shadow-xl">
+    <div class="px-8 py-6 border-b border-gray-50 flex justify-between items-center bg-white">
+      <h3 class="text-xl font-bold text-gray-900 tracking-tight">Riwayat Tukar Cash</h3>
+      <div class="w-64">
+        <input type="text" id="searchTukarCash" oninput="renderTukarCashTable()" placeholder="Cari nama..." class="!p-2.5 !text-xs !rounded-xl">
+      </div>
+    </div>
+    <table class="w-full text-sm">
+      <thead class="bg-gray-50 text-gray-400 uppercase text-[10px] tracking-widest font-bold sticky top-16 lg:top-0 z-10 shadow-sm">
+        <tr>
+          <th class="text-left py-4 px-8">Waktu</th>
+          <th class="text-left py-4 px-4">Customer</th>
+          <th class="text-right py-4 px-4">Cash Keluar</th>
+          <th class="text-right py-4 px-4">Fee Admin</th>
+          <th class="text-center py-4 px-4">Metode Masuk</th>
+          <th class="text-center py-4 px-8">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="tukarCashTableBody" class="divide-y divide-gray-50"></tbody>
+    </table>
+    <div id="tukarCashPagination" class="p-6 border-t border-gray-50 flex justify-center gap-2 bg-white"></div>
+    <div id="tukarCashEmptyState" class="hidden py-12 text-center text-gray-300 italic">Belum ada riwayat tukar cash.</div>
+  </div>
+</div>
+
+<!-- MODAL EDIT TUKAR CASH -->
+<div id="editTukarCashModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[2500] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-8 flex flex-col gap-6 animate-[popIn_0.3s_cubic-bezier(0.34,1.56,0.64,1)]">
+    <div class="border-b pb-4">
+      <h3 class="text-xl font-black text-gray-900 tracking-tight">Edit Tukar Cash</h3>
+    </div>
+    <div class="space-y-4">
+      <input type="hidden" id="editTcRowIndex">
+      <div>
+        <label>Nama Customer</label>
+        <input type="text" id="editTcCust" class="font-bold">
+      </div>
+      <div>
+        <label>Nominal Cash (Rp)</label>
+        <input type="number" id="editTcNominal" class="font-bold">
+      </div>
+      <div>
+        <label>Biaya Admin (Fee)</label>
+        <input type="number" id="editTcFee" class="font-bold">
+      </div>
+      <div>
+        <label>Metode Masuk</label>
+        <select id="editTcMetode">
+          <option value="Transfer">Transfer Bank</option>
+          <option value="Cash">Tunai (Titip)</option>
+        </select>
+      </div>
+    </div>
+    <div class="flex gap-3 pt-2">
+      <button onclick="closeEditTukarCashModal()" class="flex-1 py-4 rounded-2xl font-bold text-gray-400 hover:bg-gray-50 transition-all">Batal</button>
+      <button id="btnSaveEditTc" onclick="saveEditTukarCash()" class="flex-[2] bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all">
+        SIMPAN PERUBAHAN
+      </button>
+    </div>
+  </div>
+</div>

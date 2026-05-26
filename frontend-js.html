@@ -1,0 +1,3031 @@
+<script>
+var masterCustomerData = [], produkData = [], keranjang = [], poItems = [], currentPhoto = "", listTagihan = [], listRekap = [], listDetail = [], dashboardDataRaw = {}, salesChart = null, listLoyalty = [], listLogLoyalty = [], listLogPembayaran = [], listStokLogs = [], settingsData = {}, listUsers = [], galeryData = [], listPengeluaran = [], listTukarCash = [], currentReceiptData = {};
+var currentPageRekap = 1, currentPageDetail = 1, currentPageProduk = 1, currentPageTagihan = 1, currentPageCustomer = 1, currentPageLoyalty = 1, currentPageLogLoyalty = 1, currentPageLogBayar = 1, currentPageStokLogs = 1, currentPagePengeluaran = 1, currentPageTukarCash = 1, rowsPerPage = 20;
+var loadedModules = {}; // Track module mana saja yang sudah dimuat
+var isEditModePo = false, originalPoDate = null;
+
+/**
+ * Escapes HTML characters to prevent XSS vulnerabilities.
+ */
+function esc(str) {
+  if (!str) return "";
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/**
+ * Memastikan data adalah array untuk mencegah error .map atau .filter
+ */
+function ensureArray(data) {
+  if (!data) return [];
+  if (Array.isArray(data)) return data;
+  try { return JSON.parse(data) || []; } catch(e) { return []; }
+}
+
+function rupiah(a) {
+  if (a === null || a === undefined || isNaN(a)) return "Rp 0";
+  // Fallback jika Intl tidak didukung sempurna di browser tertentu
+  try {
+    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(a);
+  } catch (e) {
+    return "Rp " + Number(a).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  }
+}
+
+/**
+ * Format stok satuan terkecil menjadi format Box & Sachet (Poin B)
+ */
+function formatStok(total, isi, satuanUtama) {
+  if (isi <= 1) return total + " " + (satuanUtama === 'Box' ? 'Box' : 'Bks');
+  var box = Math.floor(total / isi);
+  var sachet = total % isi;
+  var res = [];
+  if (box > 0) res.push(box + " Box");
+  if (sachet > 0) res.push(sachet + " Sachet");
+  return res.length > 0 ? res.join(", ") : "0 " + satuanUtama;
+}
+
+/**
+ * Menampilkan notifikasi interaktif (menggantikan alert browser)
+ */
+function showNotification(title, message, type) {
+  var modal = document.getElementById('notificationModal');
+  var iconContainer = document.getElementById('notifIconContainer');
+  var titleEl = document.getElementById('notifTitle');
+  var messageEl = document.getElementById('notifMessage');
+  
+  if (!modal || !iconContainer) return;
+
+  titleEl.innerText = title;
+  // Handle error objects or strings safely
+  var msg = (typeof message === 'object') ? (message.message || JSON.stringify(message)) : message;
+  messageEl.innerText = msg;
+  
+  // Styling berdasarkan tipe: success, error, atau info
+  iconContainer.className = "h-20 w-20 rounded-full flex items-center justify-center mb-2 " + 
+    (type === 'success' ? 'bg-green-100 text-green-600' : 
+     type === 'error' ? 'bg-red-100 text-red-600' : 'bg-blue-100 text-blue-600');
+  
+  // Menggunakan kode karakter aman untuk menghindari masalah encoding file
+  var iconHtml = type === 'success' ? '\u2713' : 
+                 type === 'error' ? '\u2715' : 'i';
+                 
+  iconContainer.innerHTML = iconHtml;
+
+  modal.classList.remove('hidden');
+}
+
+/**
+ * Cek apakah user memiliki akses Owner atau Administrator
+ */
+function isElevated() {
+  var role = 'kasir';
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      role = sessionStorage.getItem('sin_role') || 'kasir';
+    }
+  } catch (e) { console.warn("sessionStorage access denied"); }
+  var r = String(role).toLowerCase();
+  return r === 'owner' || r === 'admin' || r === 'administrator';
+}
+
+// --- LOGIN FUNCTIONS (Didefinisikan di awal untuk ketersediaan global) ---
+function handleLogin() {
+  var btn = document.getElementById('btn-login');
+  try {
+    console.log("Proses login dimulai...");
+    if (typeof sessionStorage === 'undefined') { alert("Browser Anda tidak mendukung sessionStorage. Gunakan Chrome/Edge terbaru."); return; }
+    var userEl = document.getElementById('login-user');
+    var passEl = document.getElementById('login-pass');
+    
+    if (!userEl || !passEl || !btn) {
+      console.error("Login elements not found.");
+      return;
+    }
+    
+    var u = (userEl.value || "").trim();
+    var p = (passEl.value || "").trim();
+
+    if (!u || !p) {
+      showNotification("Peringatan", "Username dan password tidak boleh kosong.", "info");
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerText = "Antosan...";
+
+    if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      alert("Koneksi Google belum siap. Tunggu sebentar dan klik lagi.");
+      btn.disabled = false;
+      btn.innerText = "MASUK";
+      return;
+    }
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        console.log("Server response:", res);
+        try {
+          var userDisplayName = "";
+          if (res && typeof res === 'object') {
+            if (res.success) {
+              userDisplayName = res.user;
+            } else {
+              throw res.message || "Username atau Password salah!";
+            }
+          } else if (typeof res === 'string' && res !== "") {
+            userDisplayName = res;
+          } else {
+            throw "Username atau Password salah!";
+          }
+          
+          try {
+            sessionStorage.setItem('sin_user', userDisplayName);
+            sessionStorage.setItem('sin_role', res.role || 'kasir');
+          } catch (e) { console.error("Session Storage Error:", e); }
+          
+          initApp(userDisplayName);
+        } catch (err) {
+          console.error("Login Success Handler Error:", err);
+          showNotification("Login Gagal", typeof err === 'string' ? err : (err.message || "Periksa kembali kredensial Anda."), "error");
+          btn.disabled = false;
+          btn.innerText = "MASUK";
+        }
+      })
+      .withFailureHandler(function(err) {
+        console.error("Login Server Failure:", err);
+        var msg = (typeof err === 'string') ? err : (err && err.message) || "Koneksi ke server terputus.";
+        showNotification("Gagal", msg, "error");
+        btn.disabled = false;
+        btn.innerText = "MASUK";
+      })
+      .loginUser(u, p);
+  } catch (e) {
+    console.error("Unexpected error in handleLogin:", e);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerText = "MASUK";
+    }
+    showNotification("Error", "Terjadi kesalahan tak terduga saat login. Coba lagi.", "error");
+  }
+}
+// --- END LOGIN FUNCTIONS ---
+window.handleLogin = handleLogin;
+
+function handleForgotPassword() {
+  var message = "Halo Owner, saya lupa password akun untuk Sistem Penjualan SIN. Mohon bantuannya untuk reset password.";
+  var url = "https://wa.me/628123456789?text=" + encodeURIComponent(message); // Ganti nomor ini dengan nomor WA Owner Anda
+  window.open(url, '_blank');
+}
+
+function openRegisterModal() {
+  var modal = document.getElementById('registerModal');
+  if (modal) modal.classList.remove('hidden');
+}
+
+function closeRegisterModal() {
+  var modal = document.getElementById('registerModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function handleRegisterAccount() {
+  var name = document.getElementById('reg-fullname').value.trim();
+  var user = document.getElementById('reg-user').value.trim();
+  var pass = document.getElementById('reg-pass').value.trim();
+  var btn = document.getElementById('btn-submit-reg');
+
+  if (!name || !user || !pass) {
+    return showNotification("Data Kurang", "Semua kolom pendaftaran wajib diisi.", "info");
+  }
+
+  btn.disabled = true;
+  btn.innerText = "Mendaftarkan...";
+
+  google.script.run
+    .withSuccessHandler(function(res) {
+      showNotification("Sukses", res.message, "success");
+      closeRegisterModal();
+      btn.disabled = false;
+      btn.innerText = "DAFTAR SEKARANG";
+      document.getElementById('reg-fullname').value = '';
+      document.getElementById('reg-user').value = '';
+      document.getElementById('reg-pass').value = '';
+    })
+    .withFailureHandler(function(err) {
+      showNotification("Gagal", (err.message || err), "error");
+      btn.disabled = false;
+      btn.innerText = "DAFTAR SEKARANG";
+    })
+    .registerNewUser(name, user, pass);
+}
+
+function showPage(pageId, updateHistory) {
+  // Default updateHistory adalah true jika tidak dikirim
+  if (updateHistory === undefined) updateHistory = true;
+
+  if (updateHistory) {
+    window.location.hash = pageId;
+  }
+
+  // Tutup sidebar di mobile setelah memilih menu agar halaman terlihat
+  document.body.classList.remove('sidebar-active');
+
+  // Pastikan halaman scroll ke atas saat berpindah menu
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  var sections = document.querySelectorAll('.page-section');
+  for (var i = 0; i < sections.length; i++) {
+    sections[i].classList.add('hidden');
+    sections[i].style.display = ''; 
+  }
+
+  // Proteksi akses sementara dinonaktifkan sesuai permintaan (Semua User = Akses Penuh)
+
+  var targetPage = document.getElementById(pageId);
+  if (targetPage) {
+    targetPage.classList.remove('hidden');
+  }
+  
+  var sidebarBtns = document.querySelectorAll('.sidebar-btn');
+  for (var i = 0; i < sidebarBtns.length; i++) {
+    sidebarBtns[i].classList.remove('active');
+  }
+  
+  var activeBtn = document.getElementById('btn-' + pageId);
+  if (activeBtn) activeBtn.classList.add('active');
+  
+  var titles = { 'dashboardPage': 'Dashboard Utama', 'inputPage': 'Input Penjualan', 'rekapPage': 'Laporan Rekap', 'tagihanPage': 'Informasi Tagihan', 'poSupplierPage': 'Purchase Order Supplier', 'detailPenjualanPage': 'Detail Penjualan', 'loyaltyPage': 'Loyalty & Poin', 'masterProdukPage': 'Master Produk', 'stokPage': 'Laporan Stok', 'logStokPage': 'Log Mutasi Stok', 'customerPage': 'Master Customer', 'galleryPage': 'Manajemen Galeri', 'logLoyaltyPage': 'Riwayat Klaim Poin', 'logPembayaranPage': 'Riwayat Pembayaran', 'settingsPage': 'Pengaturan Sistem', 'pengeluaranPage': 'Log Pengeluaran Operasional', 'tukarCashPage': 'Tukar Cash Operasional' };
+  var moduleMap = { 'dashboardPage': 'dashboard', 'rekapPage': 'rekap', 'detailPenjualanPage': 'detail', 'tagihanPage': 'tagihan', 'stokPage': 'stok', 'logStokPage': 'stokLogs', 'customerPage': 'customers', 'galleryPage': 'galery', 'loyaltyPage': 'loyalty', 'logLoyaltyPage': 'logLoyalty', 'logPembayaranPage': 'logPembayaran', 'settingsPage': 'settings', 'pengeluaranPage': 'pengeluaran', 'tukarCashPage': 'tukarCash', 'masterProdukPage': 'produk' };
+
+  var pageTitleEl = document.getElementById('pageTitle');
+  if (pageTitleEl) pageTitleEl.innerText = titles[pageId];
+
+  // Pemanggilan data sekarang dikelola secara batch untuk efisiensi koneksi
+  if (pageId === 'poSupplierPage') { initPoDate(); loadPoNumber(); }
+  if (pageId === 'inputPage') { loadNota(); }
+  if (pageId === 'inputPage' && masterCustomerData.length > 0) { handleCustomerInput(); } // Pastikan saran dirender jika data sudah ada
+  if (pageId === 'loyaltyPage') { setInitialLoyaltyDate(); loadLoyalty(); }
+  if (pageId === 'galleryPage') { renderGalleryTable(); }
+  
+  var needsRefresh = ['dashboardPage', 'inputPage', 'rekapPage', 'detailPenjualanPage', 'tagihanPage', 'stokPage', 'logStokPage', 'customerPage', 'galleryPage', 'masterProdukPage', 'logLoyaltyPage', 'logPembayaranPage', 'settingsPage', 'pengeluaranPage', 'tukarCashPage'].indexOf(pageId) !== -1;
+  if (needsRefresh) {
+    renderActivePage(); // Tampilkan data yang sudah ada di memori dulu
+    refreshAppData(false, moduleMap[pageId]); // Ambil data spesifik modul jika belum ada
+  }
+}
+
+/**
+ * Fungsi Helper untuk merender hanya halaman yang sedang aktif saja.
+ * Mencegah lag akibat rendering ribuan baris tabel yang tidak terlihat.
+ */
+function renderActivePage() {
+  var activePage = window.location.hash.replace('#', '') || (isElevated() ? 'dashboardPage' : 'inputPage');
+  
+  switch(activePage) {
+    case 'dashboardPage': updateDashboardView('today'); break;
+    case 'rekapPage': renderRekapTable(); break;
+    case 'detailPenjualanPage': renderDetailTable(); break;
+    case 'tagihanPage': renderTagihanTable(); break;
+    case 'stokPage': renderStokDashboard(); break;
+    case 'logStokPage': renderStokLogs(); break;
+    case 'customerPage': renderCustomerTable(); break;
+    case 'masterProdukPage': renderProdukTable(); break;
+    case 'galleryPage': renderGalleryTable(); break;
+    case 'logLoyaltyPage': renderLogLoyaltyTable(); break;
+    case 'logPembayaranPage': renderLogPembayaranTable(); break;
+    case 'settingsPage': renderSettings(); break;
+    case 'pengeluaranPage': renderPengeluaranTable(); break;
+    case 'tukarCashPage': renderTukarCashTable(); break;
+  }
+}
+
+/**
+ * Fungsi Utama Optimasi: Mengambil semua data dalam satu request server
+ */
+function refreshAppData(force, moduleName, callback) {
+  // Jika tidak dipaksa (force) dan modul sudah pernah dimuat, jangan panggil server
+  if (!force && moduleName && loadedModules[moduleName]) {
+    console.log("Module " + moduleName + " sudah ada di memori.");
+    if (typeof callback === 'function') callback();
+    return;
+  }
+  if (!moduleName) moduleName = 'initial'; // Default fallback
+
+  var elS1 = document.getElementById('filterDetailStart');
+  var elS2 = document.getElementById('filterTagihanStart');
+  var elE1 = document.getElementById('filterDetailEnd');
+  var elE2 = document.getElementById('filterTagihanEnd');
+  
+  var start = (elS1 ? elS1.value : "") || (elS2 ? elS2.value : "") || "";
+  var end = (elE1 ? elE1.value : "") || (elE2 ? elE2.value : "") || "";
+
+  google.script.run
+    .withSuccessHandler(function(data) {
+      if (!data) return;
+      
+      // Tandai modul sebagai sudah dimuat
+      if (moduleName === 'initial') loadedModules = { dashboard:true, customer:true, produk:true, settings:true, galery:true };
+      else loadedModules[moduleName] = true;
+
+      if (data.dashboard) dashboardDataRaw = data.dashboard;
+      if (data.rekap) listRekap = ensureArray(data.rekap);
+      if (data.detail) listDetail = ensureArray(data.detail);
+      console.log("refreshAppData: Received tagihan data:", data.tagihan ? data.tagihan.length : "undefined");
+      if (data.tagihan) listTagihan = ensureArray(data.tagihan);
+      console.log("Tagihan Data Loaded:", (listTagihan ? listTagihan.length : 0));
+      if (data.stokLogs) listStokLogs = ensureArray(data.stokLogs);
+      if (data.logLoyalty) listLogLoyalty = ensureArray(data.logLoyalty);
+      if (data.loyalty) listLoyalty = ensureArray(data.loyalty);
+      if (data.logPembayaran) listLogPembayaran = ensureArray(data.logPembayaran);
+      if (data.pengeluaran) listPengeluaran = ensureArray(data.pengeluaran);
+      if (data.tukarCash) listTukarCash = ensureArray(data.tukarCash);
+      if (data.customer) masterCustomerData = ensureArray(data.customer);
+      console.log("masterCustomerData after refreshAppData:", masterCustomerData.length, masterCustomerData);
+      if (moduleName === 'customer' || moduleName === 'initial') { handleCustomerInput(); } // Render ulang saran setelah data pelanggan dimuat
+      if (data.settings) { settingsData = data.settings; applyShopSettings(); }
+
+      // Pastikan hanya mengambil dari data.galery (Sheet 'galery pagar nusa')
+      if (data.galery) { 
+        galeryData = ensureArray(data.galery); 
+        renderPhotoMarquee(galeryData); renderGalleryTable();
+      }
+
+      if (data.produk) {
+        produkData = data.produk;
+        updateProductUIComponents(produkData);
+      }
+
+      renderActivePage();
+      if (typeof callback === 'function') callback();
+    })
+    .withFailureHandler(function(err) {
+      console.error("Data Load Error:", err);
+      showNotification("Koneksi Lemah", "Gagal memperbarui data otomatis. Sinyal mungkin tidak stabil.", "error");
+      renderActivePage();
+    })
+    .getAppData({ action: 'module', module: moduleName, start: start, end: end, force: force });
+}
+
+function updateProductUIComponents(d) {
+  renderProductDropdown();
+  var stokS = document.getElementById('stokProduk');
+  if (stokS) {
+    stokS.innerHTML = '<option value="">-- Pilih Produk --</option>' + d.map(function(p) { return '<option value="' + p.nama + '">' + p.nama + ' (Sisa: ' + p.stokSaatIni + ')</option>'; }).join('');
+  }
+  renderPoProductDropdown();
+  var marqueeEl = document.getElementById('productMarqueeText');
+  if (marqueeEl && d.length > 0) {
+    marqueeEl.innerText = "Katalog Produk: " + d.map(function(p) { return p.nama; }).join(" • ") + " • ";
+    document.getElementById('productMarqueeContainer').classList.remove('hidden');
+  }
+}
+
+/**
+ * Merender marquee foto di dashboard menggunakan data dari sheet galery
+ */
+function renderPhotoMarquee(photos) {
+  var track = document.getElementById('photoMarqueeTrack');
+  var section = document.getElementById('photoMarqueeSection');
+  if (!track || !section) return;
+
+  // Filter hanya item yang benar-benar memiliki URL foto
+  var validPhotos = photos.filter(function(p) { return p.photo && p.photo !== ""; });
+
+  if (validPhotos.length === 0) {
+    section.classList.add('hidden');
+    return;
+  }
+
+  section.classList.remove('hidden');
+  // Cloning data foto agar loop terlihat tanpa putus (seamless)
+  var displayPhotos = validPhotos.concat(validPhotos);
+  
+  track.innerHTML = displayPhotos.map(function(p) {
+    var directUrl = convertDriveUrl(p.photo);
+    var safeLabel = esc(p.label || 'Gallery');
+    return '<img src="' + directUrl + '" class="marquee-item" onclick="showPhotoModal(\'' + directUrl + '\', \'' + safeLabel + '\')" title="' + safeLabel + '" alt="' + safeLabel + '">';
+  }).join('');
+}
+
+/**
+ * Manajemen Galeri: Tampilkan daftar foto untuk di-manage
+ */
+function renderGalleryTable() {
+  var tbody = document.getElementById('galleryTableBody');
+  var emptyState = document.getElementById('galleryEmptyState');
+  if (!tbody) return;
+
+  tbody.innerHTML = '';
+  if (galeryData.length === 0) {
+    emptyState.classList.remove('hidden');
+    return;
+  }
+
+  emptyState.classList.add('hidden');
+  tbody.innerHTML = galeryData.map(function(p, index) {
+    var directUrl = convertDriveUrl(p.photo);
+    return '<tr>' +
+        '<td class="py-4 px-8"><img src="' + directUrl + '" class="w-20 h-20 rounded-xl object-cover border shadow-sm"></td>' +
+        '<td class="py-4 px-4 font-bold text-gray-800">' + esc(p.label) + '</td>' +
+        '<td class="py-4 px-8 text-center">' +
+          '<button onclick="deleteGalleryItem(' + index + ')" class="bg-red-50 text-red-600 p-3 rounded-xl hover:bg-red-100 transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>' +
+        '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+var currentGalleryPhoto = "";
+function openAddGalleryModal() {
+  document.getElementById('galleryLabel').value = "";
+  document.getElementById('galleryPhotoPreview').classList.add('hidden');
+  document.getElementById('galleryPhotoPlaceholder').classList.remove('hidden');
+  currentGalleryPhoto = "";
+  document.getElementById('addGalleryModal').classList.remove('hidden');
+}
+
+function closeAddGalleryModal() { document.getElementById('addGalleryModal').classList.add('hidden'); }
+
+function handleGalleryPhoto(input) {
+  if (input.files && input.files[0]) {
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      resizeAndCompressImage(e.target.result, function(compressed) {
+        currentGalleryPhoto = compressed;
+        var prev = document.getElementById('galleryPhotoPreview');
+        prev.src = compressed;
+        prev.classList.remove('hidden');
+        document.getElementById('galleryPhotoPlaceholder').classList.add('hidden');
+      });
+    };
+    reader.readAsDataURL(input.files[0]);
+  }
+}
+
+function saveGalleryItem() {
+  var label = document.getElementById('galleryLabel').value.trim();
+  var btn = document.getElementById('btnSaveGallery');
+  var admin = sessionStorage.getItem('sin_user');
+
+  if (!currentGalleryPhoto) return showNotification("Foto Kosong", "Silakan pilih foto terlebih dahulu.", "info");
+
+  btn.disabled = true; btn.innerText = "Mengunggah...";
+  google.script.run
+    .withSuccessHandler(function(res) {
+      showNotification("Berhasil", res.message, "success");
+      closeAddGalleryModal(); refreshAppData(true, 'galery');
+      btn.disabled = false; btn.innerText = "SIMPAN KE GALERI";
+    })
+    .withFailureHandler(function(err) {
+      showNotification("Gagal", err.message, "error");
+      btn.disabled = false; btn.innerText = "SIMPAN KE GALERI";
+    })
+    .saveData('galeryItem', { photo: currentGalleryPhoto, label: label, admin: admin });
+}
+
+function deleteGalleryItem(index) {
+  var admin = sessionStorage.getItem('sin_user');
+  showConfirm("Hapus Foto?", "Foto ini akan dihapus dari dashboard. Lanjutkan?", function() {
+    google.script.run.withSuccessHandler(function(res) {
+      showNotification("Terhapus", res.message, "success");
+      refreshAppData(true, 'galery');
+    }).deleteData('galeryItem', { index: index, admin: admin });
+  });
+}
+
+/**
+ * Mengonversi link sharing Google Drive menjadi link gambar langsung (thumbnail)
+ */
+function convertDriveUrl(url) {
+  if (!url) return "";
+  if (url.indexOf('drive.google.com') > -1) {
+    // Ekstrak ID file menggunakan regex
+    var match = url.match(/\/d\/(.+?)\//) || url.match(/id=(.+?)(&|$)/);
+    if (match && match[1]) {
+      // Menggunakan endpoint thumbnail dengan ukuran besar (s1000) agar gambar tajam
+      return 'https://drive.google.com/thumbnail?id=' + match[1] + '&sz=s1000';
+    }
+  }
+  return url;
+}
+
+function loadDashboard() {
+  if (!isElevated()) return;
+  google.script.run
+    .withSuccessHandler(function(data) {
+      console.log("Data dashboard diterima:", data);
+      if (!data) {
+        console.warn("Data dashboard kosong atau null.");
+        showNotification("Info", "Data statistik belum tersedia.", "info");
+        return;
+      }
+      dashboardDataRaw = data;
+      // Pastikan view diupdate, default ke 'today'
+      var currentPeriod = 'today';
+      // Jika data tidak memiliki struktur nested, kita buatkan fallback
+      if (!data.today && data.omzet !== undefined) {
+        dashboardDataRaw = { today: data, month: data, all: data };
+      }
+      updateDashboardView(currentPeriod);
+    })
+    .withFailureHandler(function(err) {
+      console.error("Gagal memuat dashboard:", err);
+      showNotification("Error", "Gagal mengambil data dashboard: " + err.message, "error");
+    })
+    .getDashboardData();
+}
+
+function updateDashboardView(p) {
+  // Ambil data berdasarkan periode, atau gunakan root object jika data nested tidak ditemukan
+  var d = (dashboardDataRaw && dashboardDataRaw[p]) ? dashboardDataRaw[p] : (dashboardDataRaw || {});
+  
+  console.log("Updating Dashboard UI [" + p + "]:", d);
+  
+  // Update elemen teks dengan fallback nilai default agar tidak terlihat "blank"
+  var elTrans = document.getElementById('totalTransaksi'); if (elTrans) elTrans.innerText = d.transaksi || 0;
+  var elOmzet = document.getElementById('omzet'); if (elOmzet) elOmzet.innerText = rupiah(d.omzet || 0);
+  var elCash = document.getElementById('cash'); if (elCash) elCash.innerText = rupiah(d.cash || 0);
+  var elTransfer = document.getElementById('transfer'); if (elTransfer) elTransfer.innerText = rupiah(d.transfer || 0);
+  var elHutang = document.getElementById('totalHutang'); if (elHutang) elHutang.innerText = rupiah(d.hutang || 0);
+  var elPengeluaran = document.getElementById('totalPengeluaran'); if (elPengeluaran) elPengeluaran.innerText = rupiah(d.pengeluaran || 0);
+  
+  var keys = ['today', 'month', 'all'];
+  for (var i = 0; i < keys.length; i++) {
+    var btn = document.getElementById('btn-' + keys[i]);
+    if (btn) btn.className = "px-5 py-2.5 rounded-2xl text-[10px] font-extrabold transition-all " + 
+                             (keys[i] === p ? "bg-black text-white" : "bg-white text-gray-400 hover:bg-gray-50");
+  }
+}
+
+/**
+ * Menerapkan data dari Setting ke UI secara global
+ */
+function applyShopSettings() {
+  if (!settingsData) return;
+  var s = settingsData;
+  var names = document.querySelectorAll('.global-shop-name');
+  for(var i=0; i<names.length; i++) names[i].innerText = s.shop_name || "MS Pagar Nusa";
+  
+  var addresses = document.querySelectorAll('.global-shop-address');
+  for(var i=0; i<addresses.length; i++) addresses[i].innerText = s.shop_address || "";
+  
+  var footers = document.querySelectorAll('.global-receipt-footer');
+  for(var i=0; i<footers.length; i++) footers[i].innerText = s.receipt_footer || "Hatur Nuhun";
+
+  if (document.title) document.title = "Sistem Penjualan - " + (s.shop_name || "SIN");
+}
+
+function bootstrapApp() {
+  console.log("Aplikasi diinisialisasi...");
+  
+  // Network Status Monitor
+  window.addEventListener('online', function() { showNotification("Koneksi Kembali", "Anda kembali online.", "success"); });
+  window.addEventListener('offline', function() { showNotification("Koneksi Terputus", "Anda sedang offline.", "error"); });
+
+  // Langsung pastikan login screen terlihat jika tidak ada sesi
+  var loginScreen = document.getElementById('login-screen');
+  if (loginScreen) loginScreen.classList.remove('hidden');
+
+  try {
+    // Listener untuk mendeteksi navigasi back/forward browser atau tombol back HP
+    window.addEventListener('popstate', function() {
+      var hash = window.location.hash.replace('#', '');
+      if (hash) {
+        showPage(hash, false); // false agar tidak membuat loop history baru
+      }
+    });
+
+    // 1. PRIORITAS UTAMA: Aktifkan Tombol Login
+    var loginButton = document.getElementById('btn-login');
+    if (loginButton) {
+      loginButton.disabled = false;
+      loginButton.innerText = "MASUK";
+    }
+
+    // 2. Siapkan Listener Keyboard (Enter)
+    var enterKey = function(e) { if (e.key === 'Enter' || e.keyCode === 13) handleLogin(); };
+    var userInput = document.getElementById('login-user');
+    var passInput = document.getElementById('login-pass');
+    if (userInput) userInput.onkeydown = enterKey;
+    if (passInput) passInput.onkeydown = enterKey;
+
+    // 3. Pastikan Modal Tersembunyi
+    var invModal = document.getElementById('invoiceModal');
+    if (invModal) invModal.classList.add('hidden');
+
+    // 4. CEK SESI USER
+    var user = null;
+    try {
+      user = sessionStorage.getItem('sin_user');
+    } catch (e) {
+      console.warn("Storage access denied");
+    }
+
+    var loginScreen = document.getElementById('login-screen');
+    var appContainer = document.getElementById('app-container');
+
+    // Izinkan masuk aplikasi jika minimal sudah ada sesi user
+    if (user) {
+      initApp(user);
+    } else {
+      loginScreen.classList.remove('hidden');
+      appContainer.classList.add('hidden');
+      if (userInput) userInput.focus();
+    }
+    console.log("Bootstrap selesai.");
+  } catch (err) {
+    console.error("Bootstrap Error:", err);
+    // Tetap tampilkan login jika bootstrap gagal
+    document.getElementById('login-screen').classList.remove('hidden');
+  }
+}
+
+function initApp(user) {
+  console.log("Memulai aplikasi untuk user: " + user);
+  try {
+    if (document.getElementById('display-user')) document.getElementById('display-user').innerText = user;
+    if (document.getElementById('welcome-user')) document.getElementById('welcome-user').innerText = user;
+    var loginScreen = document.getElementById('login-screen');
+    if (loginScreen) loginScreen.classList.add('hidden');
+    var appContainer = document.getElementById('app-container');
+    if (appContainer) appContainer.classList.remove('hidden');
+    document.getElementById('mobile-top-nav').classList.remove('hidden'); // Show mobile top nav after login
+    if (document.getElementById('currentDate')) document.getElementById('currentDate').innerText = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    
+    // Saat pertama kali masuk, hanya ambil data Dashboard & Produk
+    loadedModules = {}; 
+    refreshAppData(true, 'initial');
+
+    // Sembunyikan menu admin jika bukan role elevated
+    if (!isElevated()) {
+      var adminMenus = ['btn-dashboardPage', 'btn-stokPage', 'btn-masterProdukPage', 'btn-logStokPage', 'btn-poSupplierPage', 'btn-settingsPage', 'btn-pengeluaranPage', 'btn-tukarCashPage'];
+      for (var i = 0; i < adminMenus.length; i++) {
+        var el = document.getElementById(adminMenus[i]);
+        if (el) el.classList.add('hidden');
+      }
+    }
+
+    // Cek apakah ada hash di URL saat aplikasi pertama kali dibuka
+    var initialPage = window.location.hash.replace('#', '');
+    setTimeout(function() {
+      if (initialPage) {
+        showPage(initialPage, false);
+      } else {
+        showPage(isElevated() ? 'dashboardPage' : 'inputPage');
+      }
+    }, 200); // Dipercepat agar transisi lebih instan
+  } catch (e) {
+    console.error("Init Error:", e);
+  }
+}
+
+function handleLogout() {
+  sessionStorage.removeItem('sin_user');
+  sessionStorage.removeItem('sin_role');
+
+  // Reset tampilan UI dan tutup sidebar agar tidak ada sisa layout
+  document.body.classList.remove('sidebar-active');
+  
+  var topNav = document.getElementById('mobile-top-nav');
+  var appContainer = document.getElementById('app-container');
+  var loginScreen = document.getElementById('login-screen');
+  var uInput = document.getElementById('login-user');
+  var pInput = document.getElementById('login-pass');
+  var btnLogin = document.getElementById('btn-login');
+
+  if (topNav) topNav.classList.add('hidden');
+  if (appContainer) appContainer.classList.add('hidden');
+  if (loginScreen) {
+    loginScreen.classList.remove('hidden');
+    // Reset status tombol login agar tidak "Memvalidasi..."
+    if (btnLogin) {
+      btnLogin.disabled = false;
+      btnLogin.innerText = "MASUK";
+    }
+    if (uInput) { uInput.value = ''; uInput.focus(); }
+    if (pInput) pInput.value = '';
+  }
+
+  // Bersihkan data di memori & reset hash agar tidak blank (Ganti reload)
+  masterCustomerData = []; produkData = []; keranjang = []; listRekap = []; 
+  listDetail = []; listTagihan = []; dashboardDataRaw = {}; listStokLogs = [];
+  settingsData = {}; listUsers = [];
+  
+  // Reset URL Hash kembali ke kosong (root)
+  window.location.hash = '';
+  console.log("Logout berhasil, UI direset tanpa reload.");
+}
+
+// Memastikan fungsi handleLogin dapat dipanggil oleh tombol di HTML
+window.handleLogin = handleLogin;
+window.handleForgotPassword = handleForgotPassword;
+window.openRegisterModal = openRegisterModal;
+window.closeRegisterModal = closeRegisterModal;
+window.handleRegisterAccount = handleRegisterAccount;
+
+function loadNota() {
+  var notaEl = document.getElementById('nota');
+  if (!notaEl) return;
+
+  // Cegah pemanggilan berulang jika sedang proses
+  if (notaEl.getAttribute('data-loading') === 'true') return;
+  
+  notaEl.setAttribute('data-loading', 'true');
+  notaEl.value = '';
+  notaEl.placeholder = 'Generating...';
+
+  google.script.run
+    .withSuccessHandler(function(n) {
+      notaEl.value = n;
+      notaEl.removeAttribute('data-loading');
+    })
+    .withFailureHandler(function(err) {
+      console.warn("Gagal generate nota:", err);
+      notaEl.placeholder = "Gagal Memuat!";
+      notaEl.removeAttribute('data-loading');
+    })
+    .getAppData({ action: 'generateNota' });
+}
+
+/**
+ * Mengambil nomor PO terbaru dari server untuk halaman PO Supplier.
+ */
+function loadPoNumber() {
+  var poEl = document.getElementById('poNumber');
+  if (!poEl) return;
+
+  if (poEl.getAttribute('data-loading') === 'true' || isEditModePo) return;
+  
+  poEl.setAttribute('data-loading', 'true');
+  poEl.value = '';
+  poEl.placeholder = 'Generating...';
+
+  google.script.run
+    .withSuccessHandler(function(n) {
+      poEl.value = n;
+      poEl.removeAttribute('data-loading');
+    })
+    .withFailureHandler(function(err) {
+      console.warn("Gagal generate PO number:", err);
+      poEl.placeholder = "Gagal Memuat!";
+      poEl.removeAttribute('data-loading');
+    })
+    .getAppData({ action: 'generateNoPo' });
+}
+
+function loadProduk() {
+  google.script.run
+    .withSuccessHandler(function(d) {
+    produkData = ensureArray(d);
+    if (!document.getElementById('masterProdukPage').classList.contains('hidden')) renderProdukTable();
+    renderProductDropdown();
+
+    // Update dropdown pada menu Manajemen Stok
+    var stokS = document.getElementById('stokProduk');
+    if (stokS) {
+      stokS.innerHTML = '<option value="">-- Pilih Produk --</option>' + d.map(function(p) { return '<option value="' + p.nama + '">' + p.nama + ' (Sisa: ' + p.stokSaatIni + ')</option>'; }).join('');
+    }
+    
+    renderPoProductDropdown();
+
+    // Update running text di Dashboard dengan nama produk
+    var marqueeEl = document.getElementById('productMarqueeText');
+    if (marqueeEl && d.length > 0) {
+      marqueeEl.innerText = "Katalog Produk: " + d.map(function(p) { return p.nama; }).join(" • ") + " • ";
+      document.getElementById('productMarqueeContainer').classList.remove('hidden');
+    }
+  })
+    .withFailureHandler(function(err) { console.error("Load Produk Gagal:", err); })
+    .getAppData({ action: 'getProduk' });
+}
+
+function renderProdukTable() {
+  var tbody = document.getElementById('produkTableBody');
+  var search = document.getElementById('searchProduk').value.toLowerCase();
+  var pagContainer = document.getElementById('produkPagination');
+  if (!tbody) return;
+
+  tbody.innerHTML = '';
+  var filtered = produkData.filter(function(p) {
+    return p.nama.toLowerCase().indexOf(search) !== -1;
+  });
+
+  var totalItems = filtered.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPageProduk > totalPages) currentPageProduk = 1;
+  var start = (currentPageProduk - 1) * rowsPerPage;
+  var paged = filtered.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPageProduk, function(p) {
+    currentPageProduk = p; renderProdukTable(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if (pagContainer) pagContainer.classList.toggle('hidden', totalPages <= 1);
+
+  tbody.innerHTML = paged.map(function(p) {
+    var safeName = p.nama.replace(/'/g, "\\'");
+    var isLowStock = p.stokSaatIni <= 5; // Default warning jika stok <= 5
+    
+    var actionButtons = isElevated() ? 
+      '<button onclick="openEditProdukModal(\'' + safeName + '\')" class="bg-blue-50 text-blue-600 p-2 rounded-xl hover:bg-blue-100 transition-colors"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg></button>' +
+      '<button onclick="deleteProduk(\'' + safeName + '\')" class="bg-red-50 text-red-600 p-2 rounded-xl hover:bg-red-100 transition-colors"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>' : '<span class="text-[10px] text-gray-400 italic">No Access</span>';
+
+    return '<tr>' +
+        '<td class="py-4 px-8 font-mono text-[10px] text-gray-400">' + esc(p.id) + '</td>' +
+        '<td class="py-4 px-4 font-bold text-gray-800">' + esc(p.nama) + '</td>' +
+        '<td class="py-4 px-4 text-center text-[10px] font-bold text-gray-400 uppercase">' + esc(p.satuanUtama) + '</td>' +
+        '<td class="py-4 px-4 text-right font-black text-gray-900">' + rupiah(p.hargaBox) + '</td>' +
+        '<td class="py-4 px-4 text-center"><span class="bg-blue-50 text-blue-700 px-3 py-1 rounded-lg text-[10px] font-black tracking-widest">+ ' + p.poinPerBox + ' POIN</span></td>' +
+        '<td class="py-4 px-4 text-center"><div class="flex flex-col items-center"><span class="text-sm font-black ' + (isLowStock ? 'text-red-600' : 'text-green-600') + '">' + formatStok(p.stokSaatIni, p.isiPerBox, p.satuanUtama) + '</span>' + (isLowStock ? '<span class="text-[9px] font-bold text-red-400 uppercase tracking-tighter">Stok Rendah!</span>' : '') + '</div></td>' +
+        '<td class="py-4 px-8 text-center flex items-center justify-center gap-2">' + actionButtons + '</td>' +
+      '</tr>';
+  }).join('');
+  
+  document.getElementById('produkEmptyState').classList.toggle('hidden', filtered.length > 0);
+}
+
+/**
+ * Merender isi dropdown produk dengan memfilter produk yang sudah ada di keranjang.
+ */
+function renderProductDropdown() {
+  var s = document.getElementById('produk');
+  if (!s) return;
+  var currentItemsInCart = keranjang.map(function(item) { return item.nama; });
+  var options = '<option value="">-- Pilih Produk --</option>';
+  for (var i = 0; i < produkData.length; i++) {
+    // Hanya tampilkan produk jika belum ada di dalam keranjang
+    if (currentItemsInCart.indexOf(produkData[i].nama) === -1) {
+      options += '<option value="' + produkData[i].nama + '">' + produkData[i].nama + '</option>';
+    }
+  }
+  s.innerHTML = options;
+}
+
+function updateHargaField() {
+  var val = document.getElementById('produk').value;
+  var p = null;
+  for(var i=0; i<produkData.length; i++) {
+    if(produkData[i].nama === val) { p = produkData[i]; break; }
+  }
+  document.getElementById('harga').value = p ? p.hargaBox : 0;
+  hitungTotalItem(); // Panggil hitungTotalItem setiap kali harga berubah
+  
+  // Tampilkan Sisa Stok
+  var stokLabel = document.getElementById('stokInfoLabel');
+  if (stokLabel) {
+    if (p && val !== "") {
+      stokLabel.innerText = "STOK: " + p.stokSaatIni;
+      stokLabel.classList.remove('hidden');
+    } else {
+      stokLabel.classList.add('hidden');
+    }
+  }
+  
+  // Otomatis pindah fokus ke input Qty jika produk dipilih
+  if (val) {
+    document.getElementById('qty').focus();
+  }
+}
+
+function loadRekap() {
+  google.script.run
+    .withSuccessHandler(function(data) {
+      listRekap = ensureArray(data);
+      renderRekapTable();
+    })
+    .withFailureHandler(function(err) { 
+      console.error("Rekap Error:", err); 
+      showNotification("Gagal Memuat", "Riwayat transaksi tidak bisa diambil.", "error");
+    })
+    .getAppData({ action: 'getRekap' });
+}
+
+function loadDetailPenjualan() {
+  var elStart = document.getElementById('filterDetailStart');
+  var elEnd = document.getElementById('filterDetailEnd');
+  var start = elStart ? elStart.value : '';
+  var end = elEnd ? elEnd.value : '';
+
+  google.script.run
+    .withSuccessHandler(function(data) {
+      listDetail = ensureArray(data);
+      renderDetailTable();
+    })
+    .withFailureHandler(function(err) {
+      console.error("Detail Penjualan Error:", err);
+    }).getAppData({ action: 'getDetail', start: start, end: end });
+}
+
+function renderDetailTable() {
+  var tbody = document.getElementById('detailTableBody');
+  var searchInput = document.getElementById('searchDetail');
+  var pagContainer = document.getElementById('detailPagination');
+  if (!tbody || !searchInput) return;
+
+  var search = searchInput.value.toLowerCase();
+  tbody.innerHTML = '';
+  var filtered = listDetail.filter(function(r) { 
+    if (!r) return false;
+    var nota = String(r.nota || "").toLowerCase();
+    var nama = String(r.nama || "").toLowerCase();
+    return nota.indexOf(search) !== -1 || nama.indexOf(search) !== -1;
+  });
+
+  var totalItems = filtered.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPageDetail > totalPages) currentPageDetail = 1;
+  
+  var start = (currentPageDetail - 1) * rowsPerPage;
+  var paged = filtered.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPageDetail, function(p) {
+    currentPageDetail = p;
+    renderDetailTable();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  pagContainer.classList.toggle('hidden', totalPages <= 1);
+
+  tbody.innerHTML = paged.map(function(r) {
+    var safeNota = String(r.nota || "").replace(/'/g, "\\'");
+    var safeName = String(r.nama || "").replace(/'/g, "\\'");
+
+    return '<tr>' +
+        '<td class="py-4 px-8 text-gray-500">' + esc(r.tanggal) + '</td>' +
+        '<td class="py-4 px-4 font-bold text-blue-600 hover:underline cursor-pointer" onclick="openReceipt(\'' + safeName + '\')">' + esc(r.nama) + '</td>' +
+        '<td class="py-4 px-4 text-gray-600">' + esc(r.produk) + '</td>' +
+        '<td class="py-4 px-4 text-right">' + r.qty + '</td>' +
+        '<td class="py-4 px-4 text-right font-black pr-0">' + rupiah(r.total) + '</td>' +
+        '<td class="py-4 px-8 text-center"><div class="flex items-center justify-center"><span class="bg-blue-50 text-blue-700 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest">+ ' + r.poin + ' POIN</span></div></td>' +
+      '</tr>';
+  }).join('');
+}
+
+/**
+ * Helper UI untuk merender tombol pagination
+ */
+function renderPaginationUI(container, totalPages, current, onPageChange) {
+  if (!container) return;
+  container.innerHTML = '';
+  if (totalPages <= 1) return;
+
+  var html = '';
+  // Tombol Previous
+  html += '<button onclick="(' + onPageChange + ')(' + Math.max(1, current - 1) + ')" class="px-4 py-2 rounded-xl font-bold ' + (current === 1 ? 'text-gray-300 cursor-not-allowed' : 'text-blue-600 hover:bg-blue-50') + '">PREV</button>';
+  
+  // Angka Halaman (Maksimal 5 tombol saja biar gak kepanjangan di HP)
+  for (var i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || (i >= current - 1 && i <= current + 1)) {
+      html += '<button onclick="(' + onPageChange + ')(' + i + ')" class="w-10 h-10 rounded-xl font-black text-xs ' + (i === current ? 'bg-blue-600 text-white shadow-lg shadow-blue-100' : 'text-gray-400 hover:bg-gray-50') + '">' + i + '</button>';
+    } else if (i === current - 2 || i === current + 2) {
+      html += '<span class="text-gray-300">...</span>';
+    }
+  }
+
+  // Tombol Next
+  html += '<button onclick="(' + onPageChange + ')(' + Math.min(totalPages, current + 1) + ')" class="px-4 py-2 rounded-xl font-bold ' + (current === totalPages ? 'text-gray-300 cursor-not-allowed' : 'text-blue-600 hover:bg-blue-50') + '">NEXT</button>';
+  
+  container.innerHTML = html;
+}
+
+function clearDetailFilter() {
+  document.getElementById('filterDetailStart').value = '';
+  document.getElementById('filterDetailEnd').value = '';
+  document.getElementById('searchDetail').value = '';
+  loadDetailPenjualan();
+}
+
+function viewInvoice(nota) {
+  // Pastikan nota dibandingkan sebagai string untuk menghindari kegagalan pencarian jika data di Sheets berupa angka
+  var items = (listDetail || []).filter(function(i) { return String(i.nota) === String(nota); });
+  if (items.length === 0) {
+    items = (listRekap || []).filter(function(i) { return String(i.nota) === String(nota); });
+  }
+  
+  if (items.length === 0) {
+    return showNotification("Data Belum Siap", "Rincian nota sedang dimuat atau tidak ditemukan dalam sesi ini.", "info");
+  }
+  
+  var first = items[0];
+  var totalGrand = items.reduce(function(sum, item) { return sum + (Number(item.total) || 0); }, 0);
+  var sisaHutangNota = items.reduce(function(sum, item) { return sum + (Number(item.sisa) || 0); }, 0);
+
+  document.getElementById('invNotaLabel').innerText = "Rincian Invoice: " + nota;
+  document.getElementById('invCustomer').innerText = first.nama;
+  document.getElementById('invTanggal').innerText = first.tanggal;
+
+  // Sembunyikan kontainer status untuk tampilan Rekap (Single Nota) sesuai permintaan
+  document.getElementById('invStatusContainer').classList.add('hidden');
+  
+  document.getElementById('invBtnPrint').classList.remove('hidden');
+  document.getElementById('invBtnJpg').classList.remove('hidden');
+  
+  var tbody = document.getElementById('invItemsBody');
+  tbody.innerHTML = '';
+  var totalGrand = 0;
+  var totalQty = 0;
+
+  tbody.innerHTML = items.map(function(item) {
+    totalGrand += item.total;
+    totalQty += Number(item.qty);
+    return '<tr><td class="py-2 font-normal text-black leading-tight pl-0">' + esc(item.produk) + '</td><td class="py-2 text-center text-black font-normal">' + item.qty + '</td><td class="py-2 text-right font-normal text-black pr-0">' + rupiah(item.total) + '</td></tr>';
+  }).join('');
+
+  document.getElementById('invTotal').innerText = rupiah(totalGrand);
+  document.getElementById('invTotalQty').innerText = totalQty + " Bks";
+  
+  // Simpan data untuk kebutuhan print thermal
+  currentReceiptData = {
+    nama: first.nama,
+    tanggal: first.tanggal,
+    total: totalGrand,
+    items: items.map(function(it) { return { produk: it.produk, qty: it.qty, total: it.total }; }),
+    notaList: [nota]
+  };
+
+  var sisaCont = document.getElementById('invSisaContainer');
+  if (sisaCont) sisaCont.classList.add('hidden');
+  document.getElementById('invoiceModal').classList.remove('hidden');
+}
+
+/**
+ * Membuka Digital Receipt terkonsolidasi untuk satu customer (dipanggil dari halaman Tagihan)
+ */
+function openReceipt(nama) {
+  // 1. Ambil semua transaksi detail untuk customer ini dari data yang sedang terfilter di tabel Detail
+  var transactions = (listDetail || []).filter(function(item) {
+    return String(item.nama).trim() === String(nama).trim();
+  });
+
+  // Fallback ke listRekap jika di listDetail tidak ditemukan
+  if (transactions.length === 0) {
+    transactions = (listRekap || []).filter(function(item) {
+      return String(item.nama).trim() === String(nama).trim();
+    });
+  }
+
+  // 2. Cari info piutang akumulasi dari listTagihan
+  var tagMatch = (listTagihan || []).filter(function(t) { 
+    return String(t.nama).trim() === String(nama).trim(); 
+  });
+  var tagihan = tagMatch.length > 0 ? tagMatch[0] : null;
+
+  // Cek apakah data berasal dari halaman Tagihan (fallback jika detail kosong)
+  var isFromTagihanOnly = (transactions.length === 0 && tagihan);
+  
+  var sisaPiutang = tagihan ? tagihan.total : 0;
+  var kontak = tagihan ? tagihan.Kontak : "";
+  if (!kontak) {
+    var mArr = (masterCustomerData || []).filter(function(c) { return String(c.nama).trim() === String(nama).trim(); });
+    if (mArr.length > 0) kontak = mArr[0].Kontak;
+  }
+
+  document.getElementById('invNotaLabel').innerText = "Riwayat & Konsolidasi Tagihan";
+  document.getElementById('invCustomer').innerText = nama;
+  
+  // Pastikan pengambilan value aman dari error null reference
+  var elDS = document.getElementById('filterDetailStart');
+  var elDE = document.getElementById('filterDetailEnd');
+  var elTS = document.getElementById('filterTagihanStart');
+  var elTE = document.getElementById('filterTagihanEnd');
+
+  var startF = (elDS ? elDS.value : '') || (elTS ? elTS.value : '');
+  var endF = (elDE ? elDE.value : '') || (elTE ? elTE.value : '');
+  var dateDisplay = new Date().toLocaleDateString('id-ID');
+  
+  if (startF && endF) {
+    dateDisplay = startF.split('-').reverse().join('/') + " - " + endF.split('-').reverse().join('/');
+  }
+  document.getElementById('invTanggal').innerText = dateDisplay;
+  
+  // Kumpulkan semua nomor nota unik
+  var notaList = [];
+  if (isFromTagihanOnly) {
+    notaList = tagihan.notaList || [];
+  } else {
+    for (var i = 0; i < transactions.length; i++) {
+      if (notaList.indexOf(transactions[i].nota) === -1) notaList.push(transactions[i].nota);
+    }
+  }
+  document.getElementById('invNotaList').innerText = notaList.join(', ');
+  document.getElementById('invListLabel').innerText = sisaPiutang > 0 ? "RINCIAN INVOICE" : "RINCIAN INVOICE";
+
+  // Tampilkan kontainer kembali karena digunakan untuk daftar nota konsolidasi
+  document.getElementById('invStatusContainer').classList.remove('hidden');
+
+  document.getElementById('invBtnPrint').classList.remove('hidden');
+  document.getElementById('invBtnJpg').classList.remove('hidden');
+
+  var tbody = document.getElementById('invItemsBody');
+  tbody.innerHTML = '';
+  var totalDisplay = 0;
+  var totalQty = 0;
+  var bulkMap = {};
+
+  if (isFromTagihanOnly) {
+    tbody.innerHTML = (tagihan.rincian || []).map(function(rinci) {
+      return '<tr><td class="py-2 font-normal text-black leading-tight">' + esc(rinci) + '</td><td class="py-2 text-center text-black font-normal">-</td><td class="py-2 text-right text-black pr-2">-</td></tr>';
+    }).join('');
+    totalDisplay = tagihan.total;
+    totalQty = 0; // Info Qty tidak tersedia di bulk tagihan
+  } else {
+    // Bulking: Gabungkan produk yang sama dan jumlahkan Qty serta Totalnya
+    transactions.forEach(function(it) {
+      if (!bulkMap[it.produk]) bulkMap[it.produk] = { qty: 0, total: 0 };
+      bulkMap[it.produk].qty += Number(it.qty);
+      bulkMap[it.produk].total += Number(it.total);
+    });
+
+    tbody.innerHTML = Object.keys(bulkMap).map(function(pName) {
+      var item = bulkMap[pName];
+      totalDisplay += item.total;
+      totalQty += item.qty;
+      return '<tr>' +
+          '<td class="py-2 font-normal text-black leading-tight pl-0">' + esc(pName) + '</td>' +
+          '<td class="py-2 text-center text-black font-normal">' + item.qty + '</td>' +
+          '<td class="py-2 text-right font-normal text-black pr-0">' + rupiah(item.total) + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  document.getElementById('invTotal').innerText = rupiah(totalDisplay);
+  document.getElementById('invTotalQty').innerText = (totalQty > 0 ? totalQty + " Bks" : "-");
+  
+  var sisaCont = document.getElementById('invSisaContainer');
+  var sisaLabel = document.getElementById('invSisaLabel');
+  if (sisaPiutang > 0) {
+    sisaCont.classList.remove('hidden');
+    document.getElementById('invSisa').innerText = rupiah(sisaPiutang);
+    // Logika label dinamis untuk kwitansi konsolidasi
+    sisaLabel.innerText = (sisaPiutang < totalDisplay) ? "Sisa Piutang Customer" : "Total Piutang Customer";
+  } else {
+    sisaCont.classList.add('hidden');
+  }
+
+  currentReceiptData = {
+    nama: nama,
+    tanggal: dateDisplay,
+    total: sisaPiutang > 0 ? sisaPiutang : totalDisplay,
+    rincian: isFromTagihanOnly ? tagihan.rincian : Object.keys(bulkMap).map(function(p) { return p + " (" + bulkMap[p].qty + ")"; }),
+    notaList: notaList,
+    Kontak: kontak
+  };
+
+  document.getElementById('invoiceModal').classList.remove('hidden');
+}
+
+/**
+ * Enhanced Thermal Printing Logic for Desktop
+ * Based on user-provided snippet with iframe optimization.
+ */
+function printToThermalPrinter(elementId) {
+  var printArea = document.getElementById(elementId);
+  if (!printArea) {
+    showNotification("Error", "Area cetak tidak ditemukan: " + elementId, "error");
+    return;
+  }
+
+  // Create a hidden iframe for printing
+  var printFrame = document.getElementById('thermalPrintFrame');
+  if (!printFrame) {
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'thermalPrintFrame';
+    printFrame.style.position = 'fixed';
+    printFrame.style.right = '0';
+    printFrame.style.bottom = '0';
+    printFrame.style.width = '0';
+    printFrame.style.height = '0';
+    printFrame.style.border = 'none';
+    document.body.appendChild(printFrame);
+  }
+
+  var doc = printFrame.contentWindow.document;
+  doc.open();
+  doc.write('<html><head><title>Print Thermal</title><style>' +
+    'body { font-family: "Courier New", Courier, monospace; width: 48mm; margin: 0; padding: 1mm 1mm 5mm 8mm; font-size: 12px; color: #000; line-height: 1.4; }' +
+    '.text-center { text-align: center; }' +
+    '.hidden, #invNotaLabel, .no-print { display: none !important; }' +
+    '.border-b-2 { border-bottom: 1px dashed #000 !important; border-top:none; border-left:none; border-right:none; margin-bottom: 10px !important; }' +
+    'h1 { font-size: 22px !important; margin: 0 0 5px 0; padding: 0; letter-spacing: -1px !important; font-weight: bold; line-height: 1.1; }' +
+    'p { font-size: 12px !important; margin: 2px 0; font-weight: bold; line-height: 1.3; }' +
+    '.space-y-3.pb-4 { margin-top: 10px !important; padding-bottom: 10px !important; }' +
+    '.flex { display: flex; }' +
+    '.justify-between { justify-content: space-between; }' +
+    '.items-center { align-items: center; }' +
+    '.w-24 { width: 50px; display: inline-block; font-size: 12px; }' +
+    'table { width: 100%; border-collapse: collapse; margin-top: 8px; }' +
+    'td, th { padding: 4px 2px; vertical-align: top; font-size: 12px; font-weight: bold; }' +
+    '#invTableSection { margin-top: 15px; margin-bottom: 30px; border-bottom: 1px dashed #000; }' +
+    'hr { border: none; border-top: 1px dashed #000; margin: 5px 0; }' +
+    'img { max-width: 100%; height: auto; filter: grayscale(100%); }' +
+    '#invTotalQtyRow { display: flex !important; justify-content: space-between !important; align-items: center !important; margin-top: 12px !important; font-weight: 900 !important; }' +
+    '#invGrandTotalRow { display: flex !important; flex-direction: column !important; align-items: center !important; text-align: center !important; margin-top: 12px !important; }' +
+    '#invTotal { font-size: 26px !important; font-weight: 900; margin-top: 2px; display: block; border-top: none !important; padding-top: 0 !important; }' +
+    '.pt-6 { padding-top: 15px !important; }' +
+    '.pt-6.text-center { border-top: none !important; }' +
+    '.pt-6.text-center p { font-size: 22px !important; }' +
+    '@page { margin: 0; size: 58mm auto; }' +
+    '.font-black { font-weight: bold; }' +
+    '.uppercase { text-transform: uppercase; }' +
+    '</style></head><body>' + printArea.innerHTML + '</body></html>');
+  doc.close();
+
+  setTimeout(function() {
+    printFrame.contentWindow.focus();
+    printFrame.contentWindow.print();
+  }, 500);
+}
+
+/**
+ * Fungsi untuk mencetak Digital Receipt ke format thermal.
+ */
+/**
+ * Fungsi untuk mengekspor receipt ke PDF (print browser) atau JPG
+ */
+function exportReceipt(format) {
+  var element = document.getElementById('receiptCaptureArea');
+  if (!element) return;
+
+  var nota = (currentReceiptData && currentReceiptData.notaList) ? currentReceiptData.notaList[0] : 'Invoice';
+  var filename = 'Receipt-' + nota;
+  var isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  if (format === 'thermal') {
+    if (!isMobile) {
+      printToThermalPrinter('receiptCaptureArea');
+      return;
+    }
+    
+    // Sembunyikan tombol manual khusus untuk capture image di HP
+    document.querySelectorAll('.no-print').forEach(function(el) { el.style.display = 'none'; });
+
+    var originalWidth = element.style.width;
+    var originalPadding = element.style.padding;
+    var originalFontSize = element.style.fontSize;
+    var originalColor = element.style.color;
+    var originalLineHeight = element.style.lineHeight;
+
+    element.style.width = "380px";
+    element.style.padding = "8px 8px 100px 8px";
+    element.style.fontSize = "24px";
+    element.style.color = "#000000";
+    element.style.lineHeight = "1.2";
+
+    html2canvas(element, { scale: 2, backgroundColor: '#ffffff', useCORS: true }).then(function (canvas) {
+      element.style.width = originalWidth;
+      element.style.padding = originalPadding;
+      element.style.fontSize = originalFontSize;
+      element.style.color = originalColor;
+      element.style.lineHeight = originalLineHeight;
+
+      function restoreNoPrint() { document.querySelectorAll('.no-print').forEach(function(el) { el.style.display = ''; }); }
+
+      try {
+        var dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        var link = document.createElement('a');
+        link.href = "rawbt:" + dataUrl;
+        link.click();
+      } catch (e) {
+        console.error("RawBT Error:", e);
+      }
+      restoreNoPrint();
+    }).catch(function(err) {
+      console.error("Canvas Error:", err);
+      restoreNoPrint();
+    });
+  } else if (format === 'jpg') {
+    document.querySelectorAll('.no-print').forEach(function(el) { el.style.display = 'none'; });
+
+    function restoreNoPrint() {
+      document.querySelectorAll('.no-print').forEach(function(el) { el.style.display = ''; });
+    }
+
+    html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#ffffff' }).then(function (canvas) {
+      try {
+        var link = document.createElement('a');
+        link.download = filename + '.jpg';
+        link.href = canvas.toDataURL('image/jpeg', 0.9);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } catch (e) { console.error("JPG Error:", e); }
+
+      restoreNoPrint();
+      showNotification("Berhasil", "Gambar invoice telah diunduh.", "success");
+    }).catch(function(err) {
+      restoreNoPrint();
+    });
+  } else {
+    setTimeout(function() {
+      window.print();
+    }, 300);
+  }
+}
+
+function kirimWA(nama, tanggal, total, rincian, kontak) {
+  if (!kontak || kontak === "") {
+    showNotification("Data Tidak Lengkap", "Nomor WhatsApp customer tidak ditemukan di database.", "error");
+    return;
+  }
+  
+  // Format nomor: hilangkan karakter non-digit, pastikan mulai dengan 62
+  var phone = kontak.replace(/[^0-9]/g, '');
+  if (phone.indexOf('0') === 0) phone = '62' + phone.substring(1);
+
+  var message = 'Halo Kak ' + nama + ',\n\n' +
+    'Kami menginformasikan tagihan Anda tanggal *' + tanggal + '*:\n\n' +
+    '\uD83D\uDCE6 *Rincian:* ' + rincian + '\n' +
+    '\uD83D\uDCB0 *Total:* ' + rupiah(total) + '\n\n' +
+    'Mohon segera melakukan pembayaran melalui kasir atau transfer. Terima kasih.';
+
+  var url = "https://wa.me/" + phone + "?text=" + encodeURIComponent(message);
+  window.open(url, '_blank');
+}
+
+function closeInvoiceModal() {
+  document.getElementById('invoiceModal').classList.add('hidden');
+}
+
+function editTransaksi(rowIndex, oldQty, oldHarga, nota) {
+  var modal = document.getElementById('editModal');
+  document.getElementById('editModalNota').innerText = "Nota: " + nota;
+  document.getElementById('editQty').value = oldQty;
+  document.getElementById('editHarga').value = oldHarga;
+  
+  var btnSave = document.getElementById('btnSaveEdit');
+  btnSave.onclick = function() {
+    var newQty = document.getElementById('editQty').value;
+    var newHarga = document.getElementById('editHarga').value;
+    var currentUser = sessionStorage.getItem('sin_user');
+    
+    btnSave.disabled = true;
+    btnSave.innerText = "Menyimpan...";
+
+    google.script.run.withSuccessHandler(function(msg) {
+      showNotification("Berhasil", msg, "success");
+      closeEditModal();
+      loadDetailPenjualan();
+      loadDashboard();
+      btnSave.disabled = false;
+      btnSave.innerText = "SIMPAN PERUBAHAN";
+    })
+    .withFailureHandler(function(err) {
+      showNotification("Akses Ditolak", err.message, "error");
+      btnSave.disabled = false; btnSave.innerText = "SIMPAN PERUBAHAN";
+    }).updateTransaksi(rowIndex, newQty, newHarga, currentUser);
+  };
+
+  modal.classList.remove('hidden');
+}
+
+function closeEditModal() { document.getElementById('editModal').classList.add('hidden'); }
+
+function renderRekapTable() {
+  var tbody = document.getElementById('rekapTableBody');
+  var search = document.getElementById('searchRekap').value.toLowerCase();
+  var emptyState = document.getElementById('rekapEmptyState');
+  var pagContainer = document.getElementById('rekapPagination');
+  if (!tbody) return;
+
+  tbody.innerHTML = '';
+  var filtered = listRekap.filter(function(r) { 
+    return r.nota.toLowerCase().indexOf(search) !== -1 || r.nama.toLowerCase().indexOf(search) !== -1;
+  });
+
+  // Pagination Logic
+  var totalItems = filtered.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPageRekap > totalPages) currentPageRekap = 1;
+  
+  var start = (currentPageRekap - 1) * rowsPerPage;
+  var paged = filtered.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPageRekap, function(p) {
+    currentPageRekap = p;
+    renderRekapTable();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  if (filtered.length === 0) {
+    emptyState.classList.remove('hidden');
+    pagContainer.classList.add('hidden');
+  } else {
+    emptyState.classList.add('hidden');
+    pagContainer.classList.toggle('hidden', totalPages <= 1);
+    tbody.innerHTML = paged.map(function(r) {
+      var safeNota = String(r.nota || "").replace(/'/g, "\\'");
+      return '<tr>' +
+          '<td class="py-4 px-8 text-gray-500">' + esc(r.tanggal) + '</td>' +
+          '<td class="py-4 px-4 font-bold text-blue-600 hover:underline cursor-pointer" onclick="viewInvoice(\'' + safeNota + '\')">' + esc(r.nota) + '</td>' +
+          '<td class="py-4 px-4 font-medium">' + esc(r.nama) + '</td>' +
+          '<td class="py-4 px-4 text-gray-600">' + esc(r.produk) + '</td>' +
+          '<td class="py-4 px-4 text-right">' + r.qty + '</td>' +
+          '<td class="py-4 px-4 text-right font-black">' + rupiah(r.total) + '</td>' +
+          '<td class="py-4 px-4 text-center"><span class="bg-gray-100 px-3 py-1 rounded-lg text-[10px] font-bold">' + esc(r.bayar) + '</span></td>' +
+          '<td class="py-4 px-8 text-center"><span class="px-3 py-1 rounded-full text-[10px] font-bold ' + (r.status === 'Lunas' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700') + '">' + esc(r.status) + '</span></td>' +
+        '</tr>';
+    }).join('');
+  }
+}
+
+function loadTagihan() {
+  var elStart = document.getElementById('filterTagihanStart');
+  var elEnd = document.getElementById('filterTagihanEnd');
+  var start = elStart ? elStart.value : '';
+  var end = elEnd ? elEnd.value : '';
+  google.script.run
+    .withSuccessHandler(function(data) {
+      listTagihan = ensureArray(data);
+      renderTagihanTable();
+    })
+    .withFailureHandler(function(err) { showNotification("Gagal", "Tidak dapat memuat data tagihan.", "error"); })
+    .getAppData({ action: 'getTagihan', start: start, end: end });
+}
+
+function renderTagihanTable() {
+  var tbody = document.getElementById('tagihanTableBody');
+  var searchInput = document.getElementById('searchTagihan');
+  var emptyState = document.getElementById('tagihanEmptyState');
+  var pagContainer = document.getElementById('tagihanPagination');
+  if (!tbody || !searchInput) return;
+  
+  console.log("renderTagihanTable: Starting render for Tagihan. listTagihan length:", listTagihan.length);
+  if (!tbody) { console.error("renderTagihanTable: tbody not found!"); return; }
+  if (!searchInput) { console.error("renderTagihanTable: searchInput not found!"); return; }
+  if (!emptyState) { console.error("renderTagihanTable: emptyState not found!"); return; }
+  if (!pagContainer) { console.error("renderTagihanTable: pagContainer not found!"); return; }
+
+  var search = (searchInput.value || "").toLowerCase().trim();
+  tbody.innerHTML = ''; 
+
+  var filteredTagihan = (listTagihan || []).filter(function(t) { // Pastikan t.nama adalah string
+    return String(t.nama || "").toLowerCase().indexOf(search) !== -1;
+  });
+
+  // Hitung total dari seluruh data yang terfilter (bukan cuma yang muncul di halaman aktif)
+  var totalTerfilter = filteredTagihan.reduce(function(sum, t) { return sum + (Number(t.total) || 0); }, 0);
+
+  var totalItems = filteredTagihan.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPageTagihan > totalPages) currentPageTagihan = 1;
+  var start = (currentPageTagihan - 1) * rowsPerPage;
+  var paged = filteredTagihan.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPageTagihan, function(p) {
+    currentPageTagihan = p; renderTagihanTable(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if (pagContainer) pagContainer.classList.toggle('hidden', totalPages <= 1);
+
+  if (filteredTagihan.length === 0) {
+    console.log("renderTagihanTable: No filtered tagihan, showing empty state.");
+    if (emptyState) emptyState.classList.remove('hidden');
+  } else {
+    console.log("renderTagihanTable: Rendering paged tagihan, count:", paged.length);
+    if (emptyState) emptyState.classList.add('hidden');
+    var html = paged.map(function(t) {
+      var rawName = String(t.nama || ""); // Pastikan nama adalah string
+      var safeName = rawName.replace(/'/g, "\\'").replace(/"/g, "&quot;"); // Escape ' dan " untuk atribut HTML
+      var safeRincian = (t.rincian || []).join(', ').replace(/'/g, "\\'").replace(/"/g, "&quot;");
+      var safeKontak = String(t.Kontak || ""); // Kontak bisa kosong, pastikan string
+      
+      var payBtn = isElevated() ? 
+        '<button onclick="openPaymentModal(\'' + safeName + '\', \'' + safeRincian + '\', ' + t.total + ')" class="bg-black text-white text-[10px] font-bold px-4 py-2 rounded-xl" title="Bayar Tagihan">BAYAR</button>' : '';
+
+      return '<tr>' +
+          '<td class="py-5 px-8 text-gray-500 font-medium">' + esc(t.tanggal) + '</td>' +
+          '<td class="py-5 px-4"><p class="font-bold text-gray-800">' + esc(rawName) + '</p><p class="text-[10px] text-gray-400">' + esc((t.rincian || []).join(', ')) + '</p></td>' +
+          '<td class="py-5 px-4 text-right font-black text-red-600">' + rupiah(t.total) + '</td>' +
+          '<td class="py-5 px-8 text-center flex items-center justify-center gap-2">' +
+            '<button onclick="openReceipt(\'' + safeName + '\')" class="bg-blue-500 text-white p-2 rounded-xl hover:bg-blue-600 shadow-lg shadow-blue-100"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></button>' +
+            '<button onclick="kirimWA(\'' + safeName + '\', \'' + String(t.tanggal || '') + '\', ' + Number(t.total) + ', \'' + safeRincian + '\', \'' + String(safeKontak || '') + '\')" class="bg-green-500 text-white p-2 rounded-xl hover:bg-green-600 shadow-lg shadow-green-100" title="Kirim WhatsApp"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.414 0 .018 5.393 0 12.03c0 2.123.554 4.197 1.606 6.04L0 24l6.117-1.605a11.79 11.79 0 005.925 1.585h.005c6.637 0 12.032-5.391 12.036-12.029a11.83 11.83 0 00-3.522-8.508z"/></svg></button>' +
+            payBtn +
+          '</td>' +
+        '</tr>';
+    }).join('');
+    
+    tbody.innerHTML = html;
+  }
+  document.getElementById('tagihanTotalDisplay').innerText = rupiah(totalTerfilter);
+}
+
+function openPaymentModal(nama, rincian, total) {
+  document.getElementById('payNota').innerText = "Akumulasi Semua Nota";
+  document.getElementById('payCustName').innerText = nama;
+  document.getElementById('payDetails').innerText = rincian;
+  document.getElementById('payTotalHutang').value = rupiah(total);
+  document.getElementById('payAmount').value = total;
+  document.getElementById('paymentModal').classList.remove('hidden');
+}
+
+function closePaymentModal() {
+  document.getElementById('paymentModal').classList.add('hidden');
+}
+
+function confirmPayment() {
+  var nama = document.getElementById('payCustName').innerText;
+  var nominal = parseFloat(document.getElementById('payAmount').value);
+  var metode = document.getElementById('payMethod').value;
+  var btn = document.getElementById('btnConfirmPay');
+  var admin = sessionStorage.getItem('sin_user');
+
+  if (!isElevated()) return showNotification("Akses Ditolak", "Anda tidak memiliki wewenang untuk pelunasan tagihan.", "error");
+
+  if (isNaN(nominal) || nominal <= 0) return showNotification("Input Salah", "Nominal pembayaran tidak valid.", "error");
+
+  btn.disabled = true;
+  btn.innerText = "Memproses...";
+
+  google.script.run.withSuccessHandler(function(msg) {
+      showNotification("Sukses", msg, "success");
+      closePaymentModal();
+      btn.disabled = false;
+      btn.innerText = "KONFIRMASI BAYAR";
+      loadTagihan();
+      loadDashboard();
+    }).withFailureHandler(function(err){ 
+      showNotification("Gagal", (err.message || "Error"), "error"); 
+      btn.disabled = false; 
+      btn.innerText = "KONFIRMASI BAYAR";
+    }).updateData('pembayaranTagihan', { nama: nama, nominal: nominal, metode: metode, admin: admin });
+    // Perbaikan shorthand syntax { nama, nominal... } menjadi { nama: nama... } demi kompatibilitas browser
+}
+
+function loadMasterCustomers() {
+  google.script.run
+    .withSuccessHandler(function(data) {
+      masterCustomerData = ensureArray(data);
+      if (document.getElementById('customerPage').classList.contains('hidden') === false) {
+        renderCustomerTable();
+      }
+    })
+    .withFailureHandler(function(err) { console.error("Customer Load Error:", err); })
+    .getAppData({ action: 'getCustomers' });
+}
+
+function renderCustomerTable() {
+  var tbody = document.getElementById('customerTableBody');
+  var search = document.getElementById('searchCustomerMaster').value.toLowerCase().trim();
+  var emptyState = document.getElementById('customerEmptyState');
+  var pagContainer = document.getElementById('customerPagination');
+  if (!tbody) return;
+
+  tbody.innerHTML = '';
+  var filtered = masterCustomerData.filter(function(c) {
+    var nama = (c.nama || "").toLowerCase();
+    var kontak = String(c.Kontak || "").toLowerCase();
+    return nama.indexOf(search) !== -1 || kontak.indexOf(search) !== -1;
+  });
+
+  var totalItems = filtered.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPageCustomer > totalPages) currentPageCustomer = 1;
+  var start = (currentPageCustomer - 1) * rowsPerPage;
+  var paged = filtered.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPageCustomer, function(p) {
+    currentPageCustomer = p; renderCustomerTable(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if (pagContainer) pagContainer.classList.toggle('hidden', totalPages <= 1);
+
+  if (filtered.length === 0) {
+    emptyState.classList.remove('hidden');
+  } else {
+    emptyState.classList.add('hidden');
+    tbody.innerHTML = paged.map(function(c) {
+      var safeName = (c.nama || "").replace(/'/g, "\\'");
+      var photoUrl = c.Photo || 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+      var rawStatus = (c.Status || 'aktif').toString().toLowerCase().trim();
+      var statusClass = rawStatus === 'aktif' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700';
+      var statusLabel = rawStatus === 'aktif' ? 'AKTIF' : 'NONAKTIF';
+      
+      var actionButtons = isElevated() ? 
+          '<button onclick="openEditCustomerModal(\'' + safeName + '\')" class="bg-blue-50 text-blue-600 p-2 rounded-xl hover:bg-blue-100 transition-colors" title="Edit Customer"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg></button>' +
+          '<button onclick="deleteCustomer(\'' + safeName + '\')" class="bg-red-50 text-red-600 p-2 rounded-xl hover:bg-red-100 transition-colors" title="Hapus Customer"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>' : '<span class="text-[10px] text-gray-400 italic">No Access</span>';
+
+      return '<tr>' +
+          '<td class="py-4 px-8 font-mono text-[10px] text-gray-400">' + esc(c.id) + '</td>' +
+          '<td class="py-4 px-8"><img src="' + photoUrl + '" class="w-10 h-10 rounded-xl object-cover border border-gray-100 shadow-sm cursor-pointer" onclick="showPhotoModal(\'' + photoUrl + '\')"></td>' +
+          '<td class="py-4 px-4"><p class="font-bold text-gray-800">' + esc(c.nama) + '</p><p class="text-[9px] text-gray-400 uppercase font-bold">' + esc(c['Type Customer']) + ' | ' + esc(c.Kontak || '-') + '</p></td>' +
+          '<td class="py-4 px-4 text-center"><span class="px-3 py-1 rounded-full text-[10px] font-bold ' + statusClass + '">' + statusLabel + '</span></td>' +
+          '<td class="py-4 px-4 text-center font-black text-blue-600">' + (c.TotalPoin || 0) + '</td>' +
+          '<td class="py-4 px-4 text-right font-black text-red-600">' + rupiah(c.TotalPiutang || 0) + '</td>' +
+          '<td class="py-4 px-8 text-center flex items-center justify-center gap-2">' + actionButtons + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+}
+
+function setInitialLoyaltyDate() {
+  var input = document.getElementById('loyaltyPeriode');
+  if (input && !input.value) {
+    var now = new Date();
+    var month = (now.getMonth() + 1).toString().padStart(2, '0');
+    input.value = now.getFullYear() + "-" + month;
+  }
+}
+
+function loadLoyalty() {
+  var periode = document.getElementById('loyaltyPeriode').value;
+  if (!periode) return;
+  
+  google.script.run
+    .withSuccessHandler(function(data) {
+      listLoyalty = data;
+      renderLoyaltyTable();
+    })
+    .withFailureHandler(function(err) { showNotification("Gagal", "Tidak dapat memuat data poin.", "error"); })
+    .getAppData({ action: 'getLoyalty', periode: periode });
+}
+
+function renderLoyaltyTable() {
+  var tbody = document.getElementById('loyaltyTableBody');
+  var emptyState = document.getElementById('loyaltyEmptyState');
+  var totalPoinDisp = document.getElementById('totalPoinDisplay');
+  var searchInput = document.getElementById('searchLoyalty');
+  var periodeInput = document.getElementById('loyaltyPeriode').value;
+  var pagContainer = document.getElementById('loyaltyPagination');
+  
+  if (!tbody || !emptyState || !totalPoinDisp || !searchInput) return;
+  
+  // Ambil Nama Bulan dari input periode untuk keterangan klaim
+  var displayMonth = "";
+  if (periodeInput) {
+    var date = new Date(periodeInput + "-01");
+    displayMonth = date.toLocaleDateString('id-ID', { month: 'long' });
+  }
+
+  var search = searchInput.value.toLowerCase();
+  tbody.innerHTML = '';
+  var totalPoinAkumulasi = 0;
+  
+  var filtered = listLoyalty.filter(function(l) {
+    if (!l) return false;
+    var name = String(l.nama || l.Nama || l['Nama Customer'] || "").toLowerCase();
+    return name.indexOf(search) !== -1;
+  });
+
+  var totalItems = filtered.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPageLoyalty > totalPages) currentPageLoyalty = 1;
+  var start = (currentPageLoyalty - 1) * rowsPerPage;
+  var paged = filtered.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPageLoyalty, function(p) {
+    currentPageLoyalty = p; renderLoyaltyTable(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if (pagContainer) pagContainer.classList.toggle('hidden', totalPages <= 1);
+
+  if (filtered.length === 0) {
+    emptyState.classList.remove('hidden');
+    totalPoinDisp.innerText = "0";
+  } else {
+    emptyState.classList.add('hidden');
+    for (var i = 0; i < paged.length; i++) {
+      var l = paged[i];
+      var safeName = String(l.nama || l.Nama || l['Nama Customer'] || "").replace(/'/g, "\\'");
+      
+      var opening = Number(l.openingBalance || 0);
+      var earned = Number(l.earnedThisMonth || 0);
+      var claimed = Number(l.claimedThisMonth || 0);
+      var ending = Number(l.endingBalance || 0);
+
+      totalPoinAkumulasi += ending;
+
+      var statusClass = 'bg-gray-100 text-gray-500';
+      var statusText = 'HABIS';
+      if (ending > 0) {
+        if (claimed === 0) { statusClass = 'bg-amber-100 text-amber-700'; statusText = 'BELUM KLAIM'; }
+        else { statusClass = 'bg-blue-100 text-blue-700'; statusText = 'KLAIM SEBAGIAN'; }
+      } else if (claimed > 0) {
+        statusClass = 'bg-green-100 text-green-700'; statusText = 'TERKLAIM SEMUA';
+      }
+
+      var role = (sessionStorage.getItem('sin_role') || 'kasir').toLowerCase();
+      var canEdit = role === 'owner' || role === 'admin' || role === 'administrator';
+      var canCancel = role === 'owner' || role === 'administrator';
+
+      var mainBtn = isElevated() ? (ending > 0 ? 
+          '<button onclick="openClaimModal(\'' + safeName + '\', ' + ending + ')" class="bg-black text-white text-[10px] font-bold px-4 py-2 rounded-xl hover:bg-gray-800 transition-all">KLAIM</button>' : 
+          '<span class="text-[9px] text-gray-300 italic">Selesai</span>') : '<span class="text-[9px] text-gray-400 italic">No Access</span>';
+
+      var editBtn = (l.todayClaim && canEdit) ? '<button onclick="openEditClaim(' + l.todayClaim.rowIndex + ')" class="bg-blue-50 text-blue-600 p-2 rounded-xl hover:bg-blue-100 transition-colors" title="Edit Klaim Hari Ini"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg></button>' : '';
+      var cancelBtn = (l.todayClaim && canCancel) ? '<button onclick="batalKlaim(' + l.todayClaim.rowIndex + ')" class="bg-red-50 text-red-600 p-2 rounded-xl hover:bg-red-100 transition-colors" title="Batal Klaim Hari Ini"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>' : '';
+
+      var claimButton = (editBtn || cancelBtn) ? '<div class="flex items-center justify-center gap-2">' + mainBtn + editBtn + cancelBtn + '</div>' : mainBtn;
+
+      tbody.innerHTML += '<tr>' +
+        '<td class="py-5 px-8 font-bold text-blue-600 hover:underline cursor-pointer" onclick="showPointDetail(\'' + safeName + '\')">' + esc(l.nama || l.Nama || l['Nama Customer']) + '</td>' +
+        '<td class="py-5 px-2 text-center text-gray-500">' + opening + '</td>' +
+        '<td class="py-5 px-2 text-center text-blue-600 font-bold">' + earned + '</td>' +
+        '<td class="py-5 px-2 text-center text-indigo-600 font-black">' + (opening + earned) + '</td>' +
+        '<td class="py-5 px-2 text-center text-red-500 font-bold">-' + claimed + '</td>' +
+        '<td class="py-5 px-2 text-center font-black text-gray-900 text-lg bg-gray-50/30">' + ending + '</td>' +
+        '<td class="py-5 px-4 text-center"><span class="px-3 py-1 rounded-full text-[10px] font-bold ' + statusClass + '">' + statusText + '</span></td>' +
+        '<td class="py-5 px-8 text-center">' + claimButton + '</td>' +
+      '</tr>';
+    }
+    if (totalPoinDisp) totalPoinDisp.innerText = totalPoinAkumulasi;
+  }
+}
+
+function loadLogLoyalty() {
+  google.script.run
+    .withSuccessHandler(function(data) {
+      console.log("Log Loyalty Data received:", data);
+      listLogLoyalty = data;
+      renderLogLoyaltyTable();
+    })
+    .withFailureHandler(function(err) { 
+      console.error("Log Loyalty Fetch Error:", err);
+      showNotification("Error", "Gagal memuat log klaim: " + (err.message || err), "error"); 
+    })
+    .getAppData({ action: 'getLogKlaim' });
+}
+
+function renderLogLoyaltyTable() {
+  var tbody = document.getElementById('logLoyaltyTableBody');
+  var searchInput = document.getElementById('searchLogLoyalty');
+  var emptyState = document.getElementById('logLoyaltyEmptyState');
+  var pagContainer = document.getElementById('logLoyaltyPagination');
+  if (!tbody || !searchInput || !emptyState) return;
+
+  var search = searchInput.value.toLowerCase();
+  tbody.innerHTML = '';
+
+  // Validasi struktur data untuk menangani berbagai format respon server
+  var activeList = ensureArray(listLogLoyalty);
+  
+  if (!Array.isArray(activeList)) {
+    activeList = [];
+  }
+
+  var filtered = activeList.filter(function(l) {
+    if (!l) return false;
+    var name = String(l.nama || l.Nama || l['Nama Customer'] || "").toLowerCase();
+    var bonus = String(l.bonus || l.Bonus || l.keterangan || "").toLowerCase();
+    return name.indexOf(search) !== -1 || bonus.indexOf(search) !== -1;
+  });
+
+  var totalItems = filtered.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPageLogLoyalty > totalPages) currentPageLogLoyalty = 1;
+  var start = (currentPageLogLoyalty - 1) * rowsPerPage;
+  var paged = filtered.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPageLogLoyalty, function(p) {
+    currentPageLogLoyalty = p; renderLogLoyaltyTable(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if (pagContainer) pagContainer.classList.toggle('hidden', totalPages <= 1);
+
+  if (filtered.length === 0) {
+    emptyState.classList.remove('hidden');
+  } else {
+    emptyState.classList.add('hidden');
+    tbody.innerHTML = paged.map(function(l) {
+      if (!l) return '';
+      // Normalisasi akses properti untuk menghindari undefined
+      var waktuVal = l.waktu || l.Waktu || l.tanggal || l.Tanggal || "-";
+      var namaVal = l.nama || l.Nama || l['Nama Customer'] || "-";
+      var poinVal = l.poin || l.Poin || 0;
+      var bonusVal = l.bonus || l.Bonus || l.keterangan || "-";
+      var periodeVal = l.periode || l.Periode || "-";
+      var adminVal = l.admin || l.Admin || "-";
+      var safeName = String(namaVal).replace(/'/g, "\\'");
+      
+      var role = (sessionStorage.getItem('sin_role') || 'kasir').toLowerCase();
+      var canEdit = role === 'owner' || role === 'admin' || role === 'administrator';
+      var canCancel = role === 'owner' || role === 'administrator';
+
+      var editBtn = canEdit ? '<button onclick="openEditClaim(' + l.rowIndex + ')" class="bg-blue-50 text-blue-600 p-2 rounded-xl hover:bg-blue-100 transition-colors" title="Edit Klaim"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg></button>' : '';
+      var cancelBtn = canCancel ? '<button onclick="batalKlaim(' + l.rowIndex + ')" class="bg-red-50 text-red-600 p-2 rounded-xl hover:bg-red-100 transition-colors" title="Hapus Klaim"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>' : '';
+      var actionBtn = (editBtn || cancelBtn) ? '<div class="flex gap-2 justify-center">' + editBtn + cancelBtn + '</div>' : '';
+
+      return '<tr>' +
+          '<td class="py-5 px-8 text-gray-500">' + esc(waktuVal) + '</td>' +
+          '<td class="py-5 px-4 font-bold text-blue-600 hover:underline cursor-pointer" onclick="showPointDetail(\'' + safeName + '\')">' + esc(namaVal) + '</td>' +
+          '<td class="py-5 px-4 text-center font-black text-blue-600">' + poinVal + '</td>' +
+          '<td class="py-5 px-4 text-gray-600">' + esc(bonusVal) + ' <br><span class="text-[9px] text-gray-400">Periode: ' + esc(periodeVal) + '</span></td>' +
+          '<td class="py-5 px-8 text-center"><span class="bg-gray-100 px-3 py-1 rounded-lg text-[10px] font-bold text-gray-600 uppercase tracking-widest">' + esc(adminVal) + '</span></td>' +
+          '<td class="py-5 px-8 text-center">' + actionBtn + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+}
+
+function loadLogPembayaran() {
+  google.script.run
+    .withSuccessHandler(function(data) {
+      listLogPembayaran = ensureArray(data);
+      renderLogPembayaranTable();
+    })
+    .withFailureHandler(function(err) { console.error("Log Pembayaran Error:", err); })
+    .getAppData({ action: 'getLogPembayaran' });
+}
+
+function renderLogPembayaranTable() {
+  var tbody = document.getElementById('logPembayaranTableBody');
+  var searchInput = document.getElementById('searchLogPembayaran');
+  var emptyState = document.getElementById('logPembayaranEmptyState');
+  var pagContainer = document.getElementById('logPembayaranPagination');
+  
+  if (!tbody || !searchInput) return;
+
+  var search = searchInput.value.toLowerCase();
+  var activeList = listLogPembayaran || [];
+  
+  console.log("Rendering Log Pembayaran. Data:", activeList);
+
+  tbody.innerHTML = '';
+  
+  var filtered = activeList.filter(function(l) {
+    if (!l) return false;
+    var target = (l.nama || l.Nama || "").toLowerCase();
+    return target.indexOf(search) !== -1;
+  });
+
+  var totalItems = filtered.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPageLogBayar > totalPages) currentPageLogBayar = 1;
+  var start = (currentPageLogBayar - 1) * rowsPerPage;
+  var paged = filtered.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPageLogBayar, function(p) {
+    currentPageLogBayar = p; renderLogPembayaranTable(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if (pagContainer) pagContainer.classList.toggle('hidden', totalPages <= 1);
+
+  if (filtered.length === 0) {
+    if (emptyState) emptyState.classList.remove('hidden');
+  } else {
+    if (emptyState) emptyState.classList.add('hidden');
+    tbody.innerHTML = paged.map(function(l) {
+      // Normalisasi properti (handle nama vs Nama)
+      var namaVal = l.nama || l.Nama || "-";
+      var safeName = String(namaVal).replace(/'/g, "\\'");
+      var nominalVal = l.nominal || l.Nominal || 0;
+      var metodeVal = l.metode || l.Metode || "Cash";
+      var waktuVal = l.waktu || l.Waktu || "-";
+      var adminVal = l.admin || l.Admin || "-";
+      
+      return '<tr>' +
+          '<td class="py-5 px-8 text-gray-500">' + esc(waktuVal) + '</td>' +
+          '<td class="py-5 px-4 font-bold text-blue-600 hover:underline cursor-pointer" onclick="showPointDetail(\'' + safeName + '\')">' + esc(namaVal) + '</td>' +
+          '<td class="py-5 px-4 text-right font-black text-green-600">' + rupiah(nominalVal) + '</td>' +
+          '<td class="py-5 px-4 text-center"><span class="bg-blue-50 text-blue-600 px-2 py-1 rounded-lg text-[9px] font-bold uppercase">' + esc(metodeVal) + '</span></td>' +
+          '<td class="py-5 px-8 text-center"><span class="bg-gray-100 px-3 py-1 rounded-lg text-[10px] font-bold text-gray-600 uppercase tracking-widest">' + esc(adminVal) + '</span></td>' +
+          '<td class="py-5 px-8 text-center"><button onclick="kirimWAPayment(\'' + safeName + '\', ' + nominalVal + ', \'' + waktuVal + '\')" class="bg-green-500 text-white p-2 rounded-xl hover:bg-green-600 shadow-lg shadow-green-100"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.414 0 .018 5.393 0 12.03c0 2.123.554 4.197 1.606 6.04L0 24l6.117-1.605a11.79 11.79 0 005.925 1.585h.005c6.637 0 12.032-5.391 12.036-12.029a11.83 11.83 0 00-3.522-8.508z"/></svg></button></td>' +
+        '</tr>';
+    }).join('');
+  }
+}
+
+function kirimWAPayment(nama, nominal, waktu) {
+  var cust = masterCustomerData.find(function(c) { return c.nama === nama; });
+  if (!cust || !cust.Kontak) return showNotification("Gagal", "Nomor WA tidak ditemukan.", "error");
+  
+  var phone = cust.Kontak.replace(/[^0-9]/g, '');
+  if (phone.indexOf('0') === 0) phone = '62' + phone.substring(1);
+
+  var msg = '*BUKTI PEMBAYARAN HUTANG*\n\nTerima kasih Kak *' + nama + '*,\nKami telah menerima pembayaran sebesar *' + rupiah(nominal) + '* pada tanggal ' + waktu + '.\n\nStatus hutang Anda di sistem telah diperbarui. Terima kasih!';
+  window.open("https://wa.me/" + phone + "?text=" + encodeURIComponent(msg), '_blank');
+}
+
+function kirimWAClaim(nama, poin, bonus, periode) {
+  var cust = masterCustomerData.find(function(c) { return c.nama === nama; });
+  if (!cust || !cust.Kontak) return showNotification("Gagal", "Nomor WA customer tidak ditemukan.", "error");
+  
+  var phone = cust.Kontak.replace(/[^0-9]/g, '');
+  if (phone.indexOf('0') === 0) phone = '62' + phone.substring(1);
+
+  var msg = 'Halo Kak ' + nama + ',\n\nBerikut bukti klaim poin Anda:\n\u2705 *Poin:* ' + poin + '\n\uD83C\uDF81 *Bonus:* ' + bonus + '\n\uD83D\uDCC5 *Periode:* ' + periode + '\n\nKlaim ini telah berhasil diproses. Terima kasih!';
+  window.open("https://wa.me/" + phone + "?text=" + encodeURIComponent(msg), '_blank');
+}
+
+/**
+ * Manajemen Klaim Poin (Partial Claim & Edit Mode)
+ */
+function openClaimModal(nama, sisa) {
+  var periode = document.getElementById('loyaltyPeriode').value;
+  document.getElementById('claimModalTitle').innerText = "Klaim Poin Bulanan";
+  document.getElementById('claimCustName').innerText = nama;
+  document.getElementById('claimPeriodeText').innerText = periode;
+  document.getElementById('claimTotalPoin').innerText = sisa + " Poin";
+  document.getElementById('claimAmountInput').value = sisa;
+  document.getElementById('claimBonus').value = "";
+  document.getElementById('claimRowIndex').value = "";
+  document.getElementById('btnConfirmClaim').innerText = "KONFIRMASI KLAIM";
+  document.getElementById('claimModal').classList.remove('hidden');
+}
+
+function closeClaimModal() {
+  document.getElementById('claimModal').classList.add('hidden');
+}
+
+function openEditClaim(rowIndex) {
+  var item = (listLogLoyalty || []).find(function(x) { return x.rowIndex === rowIndex; });
+  if (!item) return showNotification("Gagal", "Data klaim tidak ditemukan di memori. Silahkan refresh.", "error");
+
+  document.getElementById('claimModalTitle').innerText = "Edit Klaim Poin";
+  document.getElementById('claimCustName').innerText = item.nama;
+  document.getElementById('claimPeriodeText').innerText = item.periode;
+  document.getElementById('claimTotalPoin').innerText = "Mode Edit Transaksi";
+  document.getElementById('claimAmountInput').value = item.poin;
+  document.getElementById('claimBonus').value = item.bonus;
+  document.getElementById('claimRowIndex').value = rowIndex;
+  document.getElementById('btnConfirmClaim').innerText = "SIMPAN PERUBAHAN";
+  document.getElementById('claimModal').classList.remove('hidden');
+}
+
+function submitClaimPoin() {
+  var nama = document.getElementById('claimCustName').innerText;
+  var periode = document.getElementById('claimPeriodeText').innerText;
+  var poin = Number(document.getElementById('claimAmountInput').value);
+  var bonus = document.getElementById('claimBonus').value;
+  var rowIndex = document.getElementById('claimRowIndex').value;
+  var admin = sessionStorage.getItem('sin_user');
+  var btn = document.getElementById('btnConfirmClaim');
+
+  if (poin <= 0) return showNotification("Gagal", "Jumlah poin harus lebih dari 0", "info");
+
+  btn.disabled = true;
+  btn.innerText = "Memproses...";
+
+  var payload = { nama: nama, periode: periode, poin: poin, bonus: bonus, admin: admin, rowIndex: rowIndex };
+
+  if (rowIndex) {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        showNotification("Berhasil", res.message, "success");
+        closeClaimModal(); refreshAppData(true); loadLoyalty();
+        btn.disabled = false; btn.innerText = "SIMPAN PERUBAHAN";
+      })
+      .withFailureHandler(function(err) { showNotification("Gagal", err.message, "error"); btn.disabled = false; })
+      .updateData('klaimPoin', payload);
+  } else {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        showNotification("Berhasil", res.message, "success");
+        closeClaimModal(); refreshAppData(true); loadLoyalty();
+        btn.disabled = false; btn.innerText = "KONFIRMASI KLAIM";
+      })
+      .withFailureHandler(function(err) { showNotification("Gagal", err.message, "error"); btn.disabled = false; })
+      .saveData('klaimPoin', payload);
+  }
+}
+
+function batalKlaim(rowIndex) {
+  var admin = sessionStorage.getItem('sin_user');
+  showConfirm("Batalkan Klaim?", "Catatan klaim akan dihapus permanen dan poin akan kembali ke saldo customer. Lanjutkan?", function() {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        showNotification("Berhasil", res.message, "success");
+        refreshAppData(true); loadLoyalty();
+      })
+      .withFailureHandler(function(err) {
+        showNotification("Gagal", err.message, "error");
+      })
+      .deleteData('klaimPoin', { rowIndex: rowIndex, admin: admin });
+  });
+}
+
+/**
+ * Menampilkan modal rincian poin saat nama customer diklik
+ */
+function showPointDetail(nama) {
+  var item = listLoyalty.find(function(l) { return l.nama === nama; });
+  if (!item) return;
+  
+  var msg = "Rincian Poin untuk " + nama + ":\n\n" +
+            "• Saldo Bulan Lalu: " + (item.openingBalance || 0) + " Poin\n" +
+            "• Poin Masuk (Bulan Ini): " + (item.earnedThisMonth || 0) + " Poin\n" +
+            "• Poin Keluar (Klaim): " + (item.claimedThisMonth || 0) + " Poin\n\n" +
+            "Sisa Saldo Akhir: " + (item.endingBalance || 0) + " Poin";
+            
+  showNotification("Rincian Loyalty", msg, "info");
+}
+
+function hitungTotalItem() {
+  var qty = Number(document.getElementById('qty').value || 0);
+  var harga = Number(document.getElementById('harga').value || 0);
+  document.getElementById('totalItem').value = rupiah(qty * harga);
+}
+
+function showPhotoModal(url, title) {
+  document.getElementById('customerPhotoDisplay').src = url;
+  var titleEl = document.getElementById('photoModalTitle');
+  if (titleEl) titleEl.innerText = title || "Foto Customer";
+  document.getElementById('photoCustomerModal').classList.remove('hidden');
+}
+
+function closePhotoModal() {
+  document.getElementById('photoCustomerModal').classList.add('hidden');
+  document.getElementById('customerPhotoDisplay').src = '';
+}
+
+function closeModal() {
+  document.getElementById('newCustomerModal').classList.add('hidden');
+  document.getElementById('customer').value = '';
+  document.getElementById('modalCustKontak').value = '';
+  document.getElementById('newCustBadge').classList.add('hidden');
+  document.getElementById('selectedPhotoContainer').classList.add('hidden');
+  closePhotoModal();
+  currentPhoto = "";
+  document.getElementById('photoPreview').classList.add('hidden');
+  document.getElementById('photoPlaceholder').classList.remove('hidden');
+}
+
+/**
+ * Membuka modal foto besar saat thumbnail foto di menu input penjualan diklik.
+ */
+function openPhotoFromThumb() {
+  var img = document.getElementById('mainCustomerThumb');
+  var name = document.getElementById('customer').value;
+  if (img && img.src && (img.src.indexOf('http') === 0 || img.src.indexOf('data:image') === 0)) {
+    showPhotoModal(img.src, "Foto: " + name);
+  }
+}
+
+/**
+ * Mengecilkan ukuran gambar (kompresi) agar tidak melebihi limit 50.000 karakter Google Sheets.
+ * Fungsi ini mengubah gambar menjadi format JPEG dengan dimensi maksimal 200px secara otomatis.
+ */
+function resizeAndCompressImage(base64Str, callback) {
+  var img = new Image();
+  img.onload = function() {
+    var canvas = document.createElement('canvas');
+    var ctx = canvas.getContext('2d');
+    var MAX_WIDTH = 200;
+    var MAX_HEIGHT = 200;
+    var width = img.width;
+    var height = img.height;
+
+    if (width > height) {
+      if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; }
+    } else {
+      if (height > MAX_HEIGHT) { width *= MAX_HEIGHT / height; height = MAX_HEIGHT; }
+    }
+    canvas.width = width;
+    canvas.height = height;
+    ctx.drawImage(img, 0, 0, width, height);
+    // Kualitas 0.7 JPEG menghasilkan ukuran string yang sangat kecil dan aman untuk satu sel Sheets.
+    callback(canvas.toDataURL('image/jpeg', 0.7));
+  };
+  img.src = base64Str;
+}
+
+function handlePhoto(input) {
+  if (input.files && input.files[0]) {
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      resizeAndCompressImage(e.target.result, function(compressed) {
+        currentPhoto = compressed;
+        document.getElementById('photoPreview').src = compressed;
+        document.getElementById('photoPreview').classList.remove('hidden');
+        document.getElementById('photoPlaceholder').classList.add('hidden');
+      });
+    };
+    reader.readAsDataURL(input.files[0]);
+  }
+}
+
+// Menutup dropdown customer suggestions jika user mengklik di luar area input
+document.addEventListener('click', function(e) {
+  var elInput = e.target.closest('.relative');
+  var suggestions = document.getElementById('customerSuggestions');
+  if (suggestions && !elInput) {
+    suggestions.classList.add('hidden');
+  }
+});
+
+function toggleSidebar() {
+  document.body.classList.toggle('sidebar-active');
+}
+
+function loadStokLogs() {
+  google.script.run.withSuccessHandler(function(data) {
+    listStokLogs = data;
+    if (typeof renderActivePage === 'function') renderActivePage();
+    else renderStokLogs();
+  }).getAppData({ action: 'getStockLogs' });
+}
+
+function renderStokDashboard() {
+  if (!produkData || produkData.length === 0) return;
+
+  // 1. Hitung Statistik untuk Cards
+  var total = produkData.length;
+  var low = produkData.filter(function(p) { return p.stokSaatIni <= p.stokMinimal && p.stokSaatIni > 0; }).length;
+  var empty = produkData.filter(function(p) { return p.stokSaatIni <= 0; }).length;
+  
+  // Hitung Mutasi Hari Ini secara dinamis dari listStokLogs (Reactive Fix)
+  var now = new Date();
+  var dd = String(now.getDate()).padStart(2, '0');
+  var mm = String(now.getMonth() + 1).padStart(2, '0');
+  var yyyy = now.getFullYear();
+  var todayPrefix = dd + '/' + mm + '/' + yyyy;
+  
+  var stockIn = 0;
+  var stockOut = 0;
+  ensureArray(listStokLogs).forEach(function(l) {
+    if (l && l.tanggal && l.tanggal.indexOf(todayPrefix) === 0) {
+      var q = Number(l.qty) || 0;
+      if (q > 0) stockIn += q;
+      else if (q < 0) stockOut += Math.abs(q);
+    }
+  });
+
+  var perf = (dashboardDataRaw && dashboardDataRaw.performance) ? dashboardDataRaw.performance : { prevDayOmzet: 0, pmtdOmzet: 0 };
+  var currentMtdOmzet = (dashboardDataRaw && dashboardDataRaw.month) ? dashboardDataRaw.month.omzet : 0;
+
+  // Hitung Barang Paling Cepat Keluar (Fast Moving)
+  var outMap = {};
+  var activeLogs = ensureArray(listStokLogs);
+  activeLogs.filter(function(l) { return l && l.produk && l.qty < 0; }).forEach(function(l) {
+    outMap[l.produk] = (outMap[l.produk] || 0) + Math.abs(l.qty || 0);
+  });
+  var fastMoving = Object.keys(outMap).sort(function(a,b){ return outMap[b]-outMap[a]; })[0] || "-";
+
+  // Update UI Card
+  if (document.getElementById('stokStatTotal')) document.getElementById('stokStatTotal').innerText = total;
+  if (document.getElementById('stokStatLow')) document.getElementById('stokStatLow').innerText = low;
+  if (document.getElementById('stokStatEmpty')) document.getElementById('stokStatEmpty').innerText = empty;
+  if (document.getElementById('stokStatFastMoving')) document.getElementById('stokStatFastMoving').innerText = fastMoving;
+
+  // 2. Render Performa & Summary
+  if (document.getElementById('stokSumIn')) document.getElementById('stokSumIn').innerText = stockIn + " Bks";
+  if (document.getElementById('stokSumOut')) document.getElementById('stokSumOut').innerText = stockOut + " Bks";
+  
+  // Vs Tanggal Sama Bulan Lalu
+  var vsText = "-";
+  if (perf.prevDayOmzet > 0) {
+    var diff = ((currentMtdOmzet - perf.prevDayOmzet) / perf.prevDayOmzet) * 100;
+    vsText = (diff >= 0 ? "+" : "") + diff.toFixed(1) + "%";
+  }
+  if (document.getElementById('stokVsPrevDay')) document.getElementById('stokVsPrevDay').innerText = vsText;
+
+  // Growth MTD status
+  var growthEl = document.getElementById('stokGrowthMtd');
+  if (growthEl) {
+    if (perf.pmtdOmzet > 0) {
+      var growth = currentMtdOmzet >= perf.pmtdOmzet ? "MENINGKAT" : "MENURUN";
+      growthEl.innerText = growth;
+      growthEl.className = "px-2 py-0.5 rounded-lg font-black text-[10px] " + (growth === "MENINGKAT" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700");
+    } else {
+      growthEl.innerText = "DATA AWAL";
+      growthEl.className = "px-2 py-0.5 rounded-lg font-black text-[10px] bg-gray-100 text-gray-500";
+    }
+  }
+
+  // 2. Render Tabel Alert (Produk Kritis/Habis)
+  var alertBody = document.getElementById('stokAlertTableBody');
+  if (alertBody) {
+    var criticalItems = produkData.filter(function(p) { return p.stokSaatIni <= p.stokMinimal; })
+                                .sort(function(a, b) { return a.stokSaatIni - b.stokSaatIni; });
+    
+    alertBody.innerHTML = criticalItems.slice(0, 10).map(function(p) {
+      var color = p.stokSaatIni <= 0 ? 'text-red-600' : 'text-amber-600';
+      var safeName = p.nama.replace(/'/g, "\\'");
+      
+      return '<tr>' +
+          '<td class="py-3 px-5 font-bold text-gray-800">' + esc(p.nama || "-") + '</td>' +
+          '<td class="py-3 px-4 text-center font-black ' + color + '">' + (p.stokSaatIni || 0) + '</td>' +
+          '<td class="py-3 px-5 text-center"><button onclick="selectProductForUpdate(\'' + safeName + '\')" class="px-3 py-1.5 rounded-lg border border-gray-100 text-[10px] font-bold hover:bg-gray-50">ISI STOK</button></td>' +
+        '</tr>';
+    }).join('') || '<tr><td colspan="3" class="py-8 text-center text-gray-300 italic">Semua stok aman terkendali.</td></tr>';
+  }
+}
+
+function selectProductForUpdate(nama) {
+  var select = document.getElementById('stokProduk');
+  if (select) {
+    select.value = nama;
+    document.getElementById('stokTipe').value = 'Masuk';
+    document.getElementById('stokQty').focus();
+  }
+}
+
+function renderStokLogs() {
+  var tbody = document.getElementById('stokTableBody');
+  var search = document.getElementById('searchStokLog').value.toLowerCase();
+  var pagContainer = document.getElementById('stokLogsPagination');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  
+  // Penggunaan helper terpusat
+  var activeList = ensureArray(listStokLogs);
+
+  var filtered = activeList.filter(function(l) {
+    var p = (l && l.produk) ? String(l.produk).toLowerCase() : "";
+    var k = (l && l.keterangan) ? String(l.keterangan).toLowerCase() : "";
+    return p.indexOf(search) !== -1 || k.indexOf(search) !== -1;
+  });
+
+  var totalItems = filtered.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPageStokLogs > totalPages) currentPageStokLogs = 1;
+  var start = (currentPageStokLogs - 1) * rowsPerPage;
+  var paged = filtered.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPageStokLogs, function(p) {
+    currentPageStokLogs = p; renderStokLogs(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if (pagContainer) pagContainer.classList.toggle('hidden', totalPages <= 1);
+
+  tbody.innerHTML = paged.map(function(l) {
+    if (!l) return "";
+    // Normalisasi variabel untuk menghindari "undefined" di layar (Satpam Logic)
+    var tglVal = l.tanggal || "-";
+    var prodVal = l.produk || "-";
+    var qtyVal = Number(l.qty) || 0;
+    var tipeVal = l.tipe || "-";
+    var ketVal = l.keterangan || "-";
+    var admVal = l.admin || "-";
+    var saldoVal = l.saldo || 0;
+    var noPoVal = l.noPo || "";
+
+    var color = qtyVal >= 0 ? 'text-green-600' : 'text-red-600';
+    var prefix = qtyVal > 0 ? '+' : '';
+    
+    var noPoText = noPoVal ? '<span class="text-[10px] font-bold text-blue-600">' + esc(noPoVal) + '</span>' : '<span class="text-gray-200 italic">-</span>';
+
+    var actionBtn = '';
+    if (isElevated()) {
+      if (noPoVal && String(noPoVal).indexOf('PO-') === 0) {
+        actionBtn = '<button onclick="editPoFromLog(\'' + esc(noPoVal) + '\', \'' + tglVal + '\')" class="bg-blue-50 text-blue-600 p-2 rounded-xl hover:bg-blue-100 transition-colors"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg></button>';
+      } else {
+        actionBtn = '<button onclick="editStokLog(' + (l.rowIndex || 0) + ', ' + qtyVal + ', \'' + esc(ketVal) + '\', \'' + esc(prodVal) + '\')" class="bg-amber-50 text-amber-600 p-2 rounded-xl hover:bg-amber-100 transition-colors"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg></button>';
+      }
+    }
+
+    return '<tr>' +
+        '<td class="py-4 px-8 text-gray-500 text-[10px]">' + tglVal + '</td>' +
+        '<td class="py-4 px-4 font-bold text-gray-800">' + esc(prodVal) + '</td>' +
+        '<td class="py-4 px-4 text-center"><span class="' + color + ' font-black">' + prefix + qtyVal + '</span><span class="text-[9px] text-gray-400 block uppercase tracking-tighter">' + esc(tipeVal) + '</span></td>' +
+        '<td class="py-4 px-4 text-gray-500 italic text-[11px] leading-tight">' + esc(ketVal) + '<br><span class="text-[9px] text-gray-300 font-bold uppercase">By: ' + esc(admVal) + '</span></td>' +
+        '<td class="py-4 px-8 text-right font-black text-gray-900">' + saldoVal + '</td>' +
+        '<td class="py-4 px-4 text-center">' + noPoText + '</td>' +
+        '<td class="py-4 px-8"><div class="flex items-center justify-center">' + actionBtn + '</div></td>' +
+      '</tr>';
+  }).join('');
+}
+
+/**
+ * Menampilkan detail produk berdasarkan kategori card yang diklik
+ */
+function showStokDetails(type) {
+  if (!produkData || produkData.length === 0) return;
+  
+  var title = "";
+  var content = "";
+  var colorType = "info";
+
+  if (type === 'all') {
+    title = "Total Katalog Produk";
+    content = produkData.map(function(p) { return "• " + p.nama + " (" + p.stokSaatIni + ")"; }).join("\n");
+  } else if (type === 'low') {
+    title = "Produk Stok Menipis";
+    var items = produkData.filter(function(p) { return p.stokSaatIni <= p.stokMinimal && p.stokSaatIni > 0; });
+    content = items.length > 0 ? items.map(function(p) { return "• " + p.nama + " (Sisa: " + p.stokSaatIni + ")"; }).join("\n") : "Tidak ada produk menipis.";
+  } else if (type === 'empty') {
+    title = "Produk Stok Habis";
+    colorType = "error";
+    var items = produkData.filter(function(p) { return p.stokSaatIni <= 0; });
+    content = items.length > 0 ? items.map(function(p) { return "• " + p.nama; }).join("\n") : "Tidak ada produk habis.";
+  } else if (type === 'fast') {
+    title = "Paling Cepat Keluar (Top 5)";
+    var outMap = {};
+    var activeLogs = ensureArray(listStokLogs);
+    activeLogs.filter(function(l) { return l && l.produk && l.qty < 0; }).forEach(function(l) {
+      outMap[l.produk] = (outMap[l.produk] || 0) + Math.abs(l.qty);
+    });
+    var sorted = Object.keys(outMap).sort(function(a,b) { return outMap[b] - outMap[a]; }).slice(0, 5);
+    content = sorted.length > 0 ? sorted.map(function(name, i) { return (i+1) + ". " + name + " (" + outMap[name] + " pcs)"; }).join("\n") : "Belum ada data penjualan.";
+  }
+
+  showNotification(title, content, colorType);
+}
+
+function clearStokLogFilter() {
+  document.getElementById('searchStokLog').value = '';
+  renderStokLogs(); 
+  showNotification("Filter Dibersihkan", "Menampilkan semua log mutasi.", "info");
+}
+
+function clearTagihanFilter() {
+  if(document.getElementById('filterTagihanStart')) document.getElementById('filterTagihanStart').value = '';
+  if(document.getElementById('filterTagihanEnd')) document.getElementById('filterTagihanEnd').value = '';
+  document.getElementById('searchTagihan').value = '';
+  // Kita gunakan render dulu agar instan, lalu load dari server untuk data fresh
+  renderTagihanTable();
+  loadTagihan(); 
+}
+
+function clearLoyaltyFilter() {
+  document.getElementById('searchLoyalty').value = '';
+  renderLoyaltyTable();
+}
+
+function clearCustomerFilter() {
+  document.getElementById('searchCustomerMaster').value = '';
+  renderCustomerTable();
+}
+
+function saveStock() {
+  var prod = document.getElementById('stokProduk').value;
+  var type = document.getElementById('stokTipe').value;
+  var qtyInput = Number(document.getElementById('stokQty').value);
+  var ket = document.getElementById('stokKet').value;
+  var admin = sessionStorage.getItem('sin_user');
+
+  if (!prod || qtyInput === 0) return showNotification("Gagal", "Pilih produk dan isi jumlah.", "info");
+
+  // Koreksi otomatis: Jika tipe Keluar, pastikan angka menjadi minus agar stok benar-benar berkurang
+  var finalQty = qtyInput;
+  if (type === 'Keluar') finalQty = -Math.abs(qtyInput);
+  if (type === 'Masuk') finalQty = Math.abs(qtyInput);
+
+  var data = {
+    produk: prod, tipe: type, qty: finalQty, keterangan: ket, admin: admin
+  };
+
+  google.script.run.withSuccessHandler(function(res) {
+    showNotification("Sukses", res.message, "success");
+    document.getElementById('stokQty').value = "";
+    document.getElementById('stokKet').value = "";
+    loadStokLogs();
+    loadProduk();
+  }).saveStockEntry(data);
+}
+
+/**
+ * Memanggil rincian produk berdasarkan nomor PO dan mengalihkan ke menu PO Supplier
+ */
+function editPoFromLog(noPo, tanggal) {
+  if (!noPo) return;
+  
+  isEditModePo = true;
+  originalPoDate = tanggal;
+
+  showPage('poSupplierPage');
+  
+  var poNumberInput = document.getElementById('poNumber');
+  if (poNumberInput) {
+    poNumberInput.value = noPo;
+    poNumberInput.classList.add('!border-amber-500', '!bg-amber-50');
+  }
+
+  document.getElementById('poCurrentDate').innerText = "EDIT MODE: Transaksi Tanggal " + tanggal;
+  document.getElementById('btnProcessPo').innerText = "UPDATE DATA PO";
+
+  var tbody = document.getElementById('poTableBody');
+  if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="py-12 text-center text-gray-400 italic">Memuat rincian PO...</td></tr>';
+
+  google.script.run
+    .withSuccessHandler(function(items) {
+      poItems = items || [];
+      renderPoTable();
+      renderPoProductDropdown();
+      showNotification("Data Dimuat", "Rincian produk untuk " + noPo + " berhasil dimuat.", "success");
+    })
+    .withFailureHandler(function(err) {
+      showNotification("Gagal", "Tidak dapat mengambil rincian PO: " + err.message, "error");
+    })
+    .getAppData({ action: 'getPoDetails', noPo: noPo });
+}
+
+function editStokLog(rowIndex, qty, ket, produk) {
+  document.getElementById('editStokRowIndex').value = rowIndex;
+  document.getElementById('editStokQty').value = qty;
+  document.getElementById('editStokKet').value = ket;
+  document.getElementById('editStokProdukLabel').innerText = "PRODUK: " + produk;
+  
+  document.getElementById('previewStokNama').innerText = produk;
+  updateStokPreview();
+  document.getElementById('editStokModal').classList.remove('hidden');
+}
+
+function closeEditStokModal() {
+  document.getElementById('editStokModal').classList.add('hidden');
+}
+
+function updateStokPreview() {
+  var qty = Number(document.getElementById('editStokQty').value);
+  var prodName = document.getElementById('previewStokNama').innerText;
+  var p = produkData.find(function(x) { return x.nama === prodName; });
+  var harga = p ? p.harga : 0;
+  
+  document.getElementById('previewStokQty').innerText = qty;
+  document.getElementById('previewStokSubtotal').innerText = rupiah(qty * harga);
+}
+
+function saveStokLogEdit() {
+  var rowIndex = document.getElementById('editStokRowIndex').value;
+  var newQty = Number(document.getElementById('editStokQty').value);
+  var newKet = document.getElementById('editStokKet').value;
+  var admin = sessionStorage.getItem('sin_user');
+  var btn = document.getElementById('btnSaveStokEdit');
+
+  btn.disabled = true; btn.innerText = "MENYIMPAN...";
+  
+  google.script.run
+    .withSuccessHandler(function(res) {
+      showNotification("Berhasil", res.message, "success");
+      closeEditStokModal();
+      loadStokLogs();
+      loadProduk();
+      btn.disabled = false; btn.innerText = "SIMPAN PERUBAHAN";
+    })
+    .withFailureHandler(function(err) {
+      showNotification("Gagal", err.message, "error");
+      btn.disabled = false; btn.innerText = "SIMPAN PERUBAHAN";
+    })
+    .updateData('stokLog', { rowIndex: rowIndex, newQty: newQty, newKet: newKet, admin: admin });
+}
+
+// --- LOGIC PURCHASE ORDER (PO) SUPPLIER ---
+
+/**
+ * Inisialisasi tanggal pada form PO
+ */
+function initPoDate() {
+  var el = document.getElementById('poCurrentDate');
+  if (el) {
+    el.innerText = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+}
+
+/**
+ * Merender isi dropdown produk PO dengan memfilter produk yang sudah ada di list PO.
+ */
+function renderPoProductDropdown() {
+  var s = document.getElementById('poProduk');
+  if (!s) return;
+  var currentItemsInPo = poItems.map(function(item) { return item.nama; });
+  var options = '<option value="">-- Pilih Produk --</option>';
+  for (var i = 0; i < produkData.length; i++) {
+    if (currentItemsInPo.indexOf(produkData[i].nama) === -1) {
+      options += '<option value="' + produkData[i].nama + '">' + produkData[i].nama + ' (Sisa: ' + produkData[i].stokSaatIni + ')</option>';
+    }
+  }
+  s.innerHTML = options;
+}
+
+/**
+ * Mengupdate field harga beli saat produk dipilih di form PO
+ */
+function updatePoHarga() {
+  var val = document.getElementById('poProduk').value;
+  if (!val) return;
+
+  var priceInput = document.getElementById('poHarga');
+  var p = produkData.find(function(x) { return x.nama === val; });
+
+  // 1. Set harga default dari Master Produk (kecuali untuk KMK)
+  if (p && val !== 'KMK') {
+    priceInput.value = p.harga;
+  } else {
+    priceInput.value = '';
+  }
+
+  // 2. Point 4: Cari histori harga beli terakhir dari server secara asynchronous
+  priceInput.placeholder = "Mencari histori...";
+  
+  google.script.run
+    .withSuccessHandler(function(lastPrice) {
+      if (lastPrice && lastPrice > 0) {
+        priceInput.value = lastPrice;
+        // Beri highlight biru sesaat untuk menandakan ini harga histori
+        priceInput.classList.add('!bg-blue-50');
+        setTimeout(function() { priceInput.classList.remove('!bg-blue-50'); }, 1000);
+      }
+      priceInput.placeholder = "0";
+      document.getElementById('poQty').focus();
+    })
+    .withFailureHandler(function() {
+      priceInput.placeholder = "0";
+      document.getElementById('poQty').focus();
+    })
+    .getAppData({ action: 'getLastPurchasePrice', produkNama: val });
+}
+
+/**
+ * Menambahkan item ke dalam daftar Purchase Order
+ */
+function addPoItem() {
+  var pNama = document.getElementById('poProduk').value;
+  var qty = Number(document.getElementById('poQty').value);
+  var harga = Number(document.getElementById('poHarga').value);
+
+  if (!pNama || qty <= 0) return showNotification("Lengkapi Data", "Pilih produk dan masukkan jumlah yang benar.", "info");
+
+  poItems.push({ nama: pNama, qty: qty, harga: harga });
+  renderPoTable();
+  renderPoProductDropdown(); // Sembunyikan produk yang sudah dipilih dari dropdown
+  document.getElementById('poQty').value = '';
+  document.getElementById('poHarga').value = '';
+  document.getElementById('poProduk').focus();
+}
+
+/**
+ * Merender tabel PO di area preview (capture area)
+ */
+function renderPoTable() {
+  var tbody = document.getElementById('poTableBody');
+  if (!tbody) return;
+
+  tbody.innerHTML = '';
+  var totalQty = 0;
+  var grandTotal = 0;
+
+  tbody.innerHTML = poItems.map(function(item, index) {
+    var subtotal = item.qty * item.harga;
+    totalQty += item.qty;
+    grandTotal += subtotal;
+    return '<tr>' +
+        '<td class="py-2 text-gray-800 font-normal">' + esc(item.nama) + '</td>' +
+        '<td class="py-2 text-center font-normal">' + item.qty + '</td>' +
+        '<td class="py-2 text-right font-normal text-gray-900">' + rupiah(subtotal) + '</td>' +
+        '<td class="py-2 text-center no-print">' +
+          '<button onclick="removePoItem(' + index + ')" class="text-red-400 hover:text-red-600 transition-colors"><svg class="w-4 h-4 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>' +
+        '</td>' +
+      '</tr>';
+  }).join('');
+
+  document.getElementById('poTotalQty').innerText = totalQty + " Bks";
+  document.getElementById('poGrandTotal').innerText = rupiah(grandTotal);
+}
+
+/**
+ * Menghapus item tertentu dari daftar PO
+ */
+function removePoItem(index) {
+  poItems.splice(index, 1);
+  renderPoTable();
+  renderPoProductDropdown();
+}
+
+function resetPo() {
+  isEditModePo = false;
+  originalPoDate = null;
+  poItems = [];
+  renderPoTable();
+  renderPoProductDropdown(); // Kembalikan semua produk ke dropdown
+  document.getElementById('poProduk').value = '';
+  document.getElementById('poHarga').value = '';
+  document.getElementById('poQty').value = '';
+  
+  var poInput = document.getElementById('poNumber');
+  poInput.classList.remove('!border-amber-500', '!bg-amber-50');
+  document.getElementById('btnProcessPo').innerText = "PROSES KE STOK";
+  loadPoNumber();
+  initPoDate();
+}
+
+function exportPo(format) {
+  var element = document.getElementById('poCaptureArea');
+  
+  // Temukan semua elemen dengan kelas 'no-print' di dalam area capture
+  var noPrintElements = element.querySelectorAll('.no-print');
+  var originalDisplayStyles = []; // Untuk menyimpan gaya tampilan asli
+
+  // Sembunyikan elemen-elemen ini sementara untuk proses capture
+  noPrintElements.forEach(function(el) {
+    originalDisplayStyles.push(el.style.display); // Simpan gaya asli
+    el.style.display = 'none'; // Sembunyikan elemen
+  });
+
+  if (format === 'thermal') {
+    var isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (!isMobile) {
+      printToThermalPrinter('poCaptureArea');
+      noPrintElements.forEach(function(el, i) { el.style.display = originalDisplayStyles[i]; });
+      return;
+    }
+
+    var originalWidth = element.style.width;
+    var originalFontSize = element.style.fontSize;
+    var originalFontWeight = element.style.fontWeight;
+    var originalColor = element.style.color;
+
+    element.style.width = "380px";
+    element.style.fontSize = "24px"; // Ukuran font untuk rincian produk dan angka
+    // Dihapus agar mengikuti class CSS di HTML
+    element.style.color = "#000000";
+
+    function restoreNoPrint() { document.querySelectorAll('.no-print').forEach(function(el) { el.style.display = ''; }); }
+
+    // Dukungan RawBT untuk PO menggunakan format JPEG
+    html2canvas(element, { scale: 2, backgroundColor: '#ffffff', useCORS: true }).then(function(canvas) {
+      element.style.width = originalWidth;
+      element.style.fontSize = originalFontSize;
+      element.style.fontWeight = originalFontWeight;
+      element.style.color = originalColor;
+      
+      var dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      window.location.href = "rawbt:" + dataUrl;
+      
+      // Kembalikan visibilitas tombol
+      noPrintElements.forEach(function(el, i) { el.style.display = originalDisplayStyles[i]; });
+    });
+    return; // Keluar agar tidak menjalankan logika JPG di bawah
+  }
+  else {
+    // Simpan state awal
+    var originalClass = element.className;
+    var originalStyle = element.getAttribute('style') || "";
+
+    // Reset transformasi agar capture tidak mengecil/terpotong di hasil akhir
+    element.style.transform = "none";
+    
+    // Gunakan lebar asli layout (max-w-2xl) agar font tidak terlihat kecil
+    element.classList.remove('scale-90', 'lg:scale-100');
+
+    html2canvas(element, { 
+      scale: 3, // Meningkatkan DPI agar hasil cetak/gambar tetap tajam meski ukurannya sedang
+      backgroundColor: '#ffffff',
+      useCORS: true
+    }).then(function(canvas) {
+      var link = document.createElement('a');
+      link.download = 'PO-' + new Date().getTime() + '.jpg';
+      link.href = canvas.toDataURL('image/jpeg', 0.9);
+      link.click();
+
+      // Kembalikan tampilan layar ke kondisi semula (ramping)
+      element.className = originalClass;
+      element.setAttribute('style', originalStyle);
+      
+      // Kembalikan visibilitas setelah capture
+      noPrintElements.forEach(function(el, index) {
+        el.style.display = originalDisplayStyles[index]; // Kembalikan gaya asli
+      });
+      showNotification("Berhasil", "Gambar PO berhasil dibuat dengan format lebar.", "success");
+    }).catch(function(err) {
+      console.error("JPG Export Error:", err);
+      showNotification("Gagal", "Tidak dapat membuat gambar.", "error");
+      // Pastikan visibilitas dikembalikan meskipun ada error
+      noPrintElements.forEach(function(el, index) {
+        el.style.display = originalDisplayStyles[index]; // Kembalikan gaya asli
+      });
+    });
+  }
+  // Kembalikan visibilitas untuk ekspor PDF (setelah dialog cetak ditutup)
+  // Ini penting karena window.print() bersifat asinkron dan mungkin tidak langsung mengembalikan gaya.
+  // Juga, jika pengguna membatalkan dialog cetak, tombol harus muncul kembali.
+  if (format === 'pdf') {
+    noPrintElements.forEach(function(el, index) {
+      el.style.display = originalDisplayStyles[index]; // Kembalikan gaya asli
+    });
+  }
+}
+
+/**
+ * Memproses seluruh item PO masuk ke dalam stok sistem
+ */
+function processPoToStock() {
+  if (poItems.length === 0) {
+    return showNotification("Data Kosong", "Tambahkan produk ke dalam daftar PO terlebih dahulu.", "info");
+  }
+
+  showConfirm("Proses ke Stok?", "Apakah Anda yakin ingin memasukkan semua item PO ini ke dalam stok gudang?", function() {
+    var btn = document.getElementById('btnProcessPo');
+    btn.disabled = true;
+    btn.innerText = "MEMPROSES...";
+
+    var admin = sessionStorage.getItem('sin_user') || 'Admin';
+    var noPo = document.getElementById('poNumber').value;
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        showNotification("Berhasil", res.message, "success");
+        resetPo();
+        loadProduk(); // Refresh data produk (stok)
+        loadStokLogs(); // Refresh log mutasi
+        btn.disabled = false;
+        btn.innerText = "PROSES KE STOK";
+      })
+      .withFailureHandler(function(err) {
+        showNotification("Gagal", err.message, "error");
+        btn.disabled = false;
+        btn.innerText = "PROSES KE STOK";
+      })
+      .bulkSaveStockPo(poItems, admin, noPo, isEditModePo, originalPoDate);
+  });
+}
+
+
+// --- LOGIC SETTINGS & USER MANAGEMENT ---
+function renderSettings() {
+  if (!isElevated()) return showPage('inputPage');
+  
+  // Isi form profil
+  document.getElementById('setShopName').value = settingsData.shop_name || "";
+  document.getElementById('setShopAddress').value = settingsData.shop_address || "";
+  document.getElementById('setShopWa').value = settingsData.shop_wa || "";
+  document.getElementById('setReceiptFooter').value = settingsData.receipt_footer || "";
+
+  // Load Daftar User
+  google.script.run.withSuccessHandler(function(users) {
+    listUsers = users;
+    var tbody = document.getElementById('userTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = users.map(function(u) {
+      var rawStatus = (u.status || 'aktif').toString().toLowerCase().trim();
+      var statusColor = rawStatus === 'aktif' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700';
+      var statusLabel = rawStatus === 'aktif' ? 'AKTIF' : 'NONAKTIF';
+      var btnText = u.status === 'aktif' ? 'NONAKTIFKAN' : 'AKTIFKAN';
+      var btnClass = u.status === 'aktif' ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600';
+      var newStatus = u.status === 'aktif' ? 'nonaktif' : 'aktif';
+      
+      return '<tr>' +
+        '<td class="py-4 px-6 font-bold">' + esc(u.nama) + '</td>' +
+        '<td class="py-4 px-4 text-gray-500">' + esc(u.username) + '</td>' +
+        '<td class="py-4 px-4 font-black uppercase text-[10px] tracking-widest">' + esc(u.role) + '</td>' +
+        '<td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-[10px] font-bold ' + statusColor + '">' + statusLabel + '</span></td>' +
+        '<td class="py-4 px-6 text-center"><button onclick="changeUserStatus(\'' + u.id + '\', \'' + newStatus + '\')" class="px-4 py-2 rounded-xl text-[10px] font-bold ' + btnClass + '">' + btnText + '</button></td>' +
+      '</tr>';
+    }).join('');
+  }).getAppData({ action: 'getUsers' });
+}
+
+function handleSaveSettings() {
+  var payload = {
+    shop_name: document.getElementById('setShopName').value,
+    shop_address: document.getElementById('setShopAddress').value,
+    shop_wa: document.getElementById('setShopWa').value,
+    receipt_footer: document.getElementById('setReceiptFooter').value,
+    admin: sessionStorage.getItem('sin_user')
+  };
+  google.script.run.withSuccessHandler(function(res) {
+    showNotification("Sukses", res.message, "success");
+    refreshAppData(true);
+  }).saveData('settings', payload);
+}
+
+function changeUserStatus(id, status) {
+  var admin = sessionStorage.getItem('sin_user');
+  google.script.run
+    .withSuccessHandler(function(res) {
+      showNotification("Berhasil", res.message, "success");
+      renderSettings();
+    })
+    .withFailureHandler(function(err) {
+      showNotification("Gagal", err.message || err, "error");
+    })
+    .updateData('userStatus', { id: id, status: status, admin: admin });
+}
+
+/**
+ * Membersihkan cache di server dan me-refresh data lokal
+ */
+function handleClearCache() {
+  showConfirm("Bersihkan Cache?", "Seluruh cache data akan dihapus dan aplikasi akan mengambil data fresh dari Spreadsheet. Lanjutkan?", function() {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (res) {
+          showNotification("Berhasil", "Cache telah dibersihkan. Aplikasi akan memperbarui data.", "success");
+          loadedModules = {}; // Reset state muat halaman
+          refreshAppData(true); // Paksa ambil data baru
+        }
+      })
+      .clearAppCache();
+  });
+}
+
+function savePengeluaran() {
+  var kategori = document.getElementById('expKategori').value;
+  var keterangan = document.getElementById('expKet').value.trim();
+  var nominal = Number(document.getElementById('expNominal').value);
+  var metode = document.getElementById('expMetode').value;
+  var admin = sessionStorage.getItem('sin_user');
+
+  if (!kategori || !keterangan || nominal <= 0) return showNotification("Gagal", "Lengkapi semua data pengeluaran.", "info");
+
+  google.script.run.withSuccessHandler(function(res) {
+    showNotification("Berhasil", res.message, "success");
+    document.getElementById('expKet').value = "";
+    document.getElementById('expNominal').value = "";
+    refreshAppData(true, 'pengeluaran');
+    loadDashboard(); // Refresh dashboard agar saldo langsung update
+  }).saveData('pengeluaran', { kategori: kategori, keterangan: keterangan, nominal: nominal, admin: admin, metode: metode });
+}
+
+function renderPengeluaranTable() {
+  var tbody = document.getElementById('pengeluaranTableBody');
+  var search = document.getElementById('searchPengeluaran').value.toLowerCase();
+  var pagContainer = document.getElementById('pengeluaranPagination');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  
+  var filtered = listPengeluaran.filter(function(x) {
+    return x.kategori.toLowerCase().indexOf(search) !== -1 || x.keterangan.toLowerCase().indexOf(search) !== -1;
+  });
+
+  var totalItems = filtered.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPagePengeluaran > totalPages) currentPagePengeluaran = 1;
+  var start = (currentPagePengeluaran - 1) * rowsPerPage;
+  var paged = filtered.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPagePengeluaran, function(p) {
+    currentPagePengeluaran = p; renderPengeluaranTable(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if (pagContainer) pagContainer.classList.toggle('hidden', totalPages <= 1);
+
+  tbody.innerHTML = paged.map(function(x) {
+    var actionBtn = isElevated() ? 
+        '<div class="flex gap-2 justify-center">' +
+          '<button onclick="openEditPengeluaranModal(' + x.rowIndex + ')" class="bg-blue-50 text-blue-600 p-2 rounded-xl hover:bg-blue-100 transition-colors"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg></button>' +
+          '<button onclick="deletePengeluaran(' + x.rowIndex + ')" class="bg-red-50 text-red-600 p-2 rounded-xl hover:bg-red-100 transition-colors"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>' +
+        '</div>' : '';
+
+    return '<tr>' +
+        '<td class="py-4 px-8 text-gray-500 text-[10px]">' + x.waktu + '</td>' +
+        '<td class="py-4 px-4 font-bold text-gray-800">' + esc(x.kategori) + '</td>' +
+        '<td class="py-4 px-4 text-gray-500 italic text-[11px]">' + esc(x.keterangan) + '</td>' +
+        '<td class="py-4 px-4 text-right font-black text-red-600">' + rupiah(x.nominal) + '</td>' +
+        '<td class="py-4 px-4 text-center"><span class="bg-blue-50 text-blue-600 px-2 py-1 rounded-lg text-[9px] font-bold uppercase">' + esc(x.metode) + '</span></td>' +
+        '<td class="py-4 px-8 text-center"><span class="bg-gray-100 px-3 py-1 rounded-lg text-[10px] font-bold text-gray-600">' + esc(x.admin) + '</span></td>' +
+        '<td class="py-4 px-8 text-center">' + actionBtn + '</td>' +
+      '</tr>';
+  }).join('');
+  
+  var emptyState = document.getElementById('pengeluaranEmptyState');
+  if (emptyState) emptyState.classList.toggle('hidden', filtered.length > 0);
+}
+
+function clearPengeluaranFilter() {
+  document.getElementById('searchPengeluaran').value = '';
+  renderPengeluaranTable();
+}
+
+function openEditPengeluaranModal(rowIndex) {
+  var item = listPengeluaran.find(function(x) { return x.rowIndex === rowIndex; });
+  if (!item) return;
+  document.getElementById('editExpRowIndex').value = rowIndex;
+  document.getElementById('editExpKategori').value = item.kategori;
+  document.getElementById('editExpKet').value = item.keterangan;
+  document.getElementById('editExpNominal').value = item.nominal;
+  document.getElementById('editExpMetode').value = item.metode;
+  document.getElementById('editPengeluaranModal').classList.remove('hidden');
+}
+
+function closeEditPengeluaranModal() {
+  document.getElementById('editPengeluaranModal').classList.add('hidden');
+}
+
+function saveEditPengeluaran() {
+  var rowIndex = document.getElementById('editExpRowIndex').value;
+  var kategori = document.getElementById('editExpKategori').value;
+  var keterangan = document.getElementById('editExpKet').value.trim();
+  var nominal = Number(document.getElementById('editExpNominal').value);
+  var metode = document.getElementById('editExpMetode').value;
+  var admin = sessionStorage.getItem('sin_user');
+  var btn = document.getElementById('btnSaveEditExp');
+
+  if (!kategori || !keterangan || nominal <= 0) return showNotification("Gagal", "Lengkapi semua data.", "info");
+
+  btn.disabled = true; btn.innerText = "Menyimpan...";
+  google.script.run.withSuccessHandler(function(res) {
+    showNotification("Berhasil", res.message, "success");
+    closeEditPengeluaranModal();
+    refreshAppData(true, 'pengeluaran');
+    loadDashboard();
+    btn.disabled = false; btn.innerText = "SIMPAN PERUBAHAN";
+  }).updateData('pengeluaran', { rowIndex: rowIndex, kategori: kategori, keterangan: keterangan, nominal: nominal, admin: admin, metode: metode });
+}
+
+function deletePengeluaran(rowIndex) {
+  var admin = sessionStorage.getItem('sin_user');
+  showConfirm("Hapus Catatan?", "Apakah Anda yakin ingin menghapus data pengeluaran ini?", function() {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        showNotification("Terhapus", res.message, "success");
+        refreshAppData(true, 'pengeluaran');
+        loadDashboard();
+      })
+      .withFailureHandler(function(err) {
+        showNotification("Gagal", err.message, "error");
+      })
+      .deleteData('pengeluaran', { rowIndex: rowIndex, admin: admin });
+  });
+}
+
+// --- TUKAR CASH UI FUNCTIONS ---
+function setTcFee(val) {
+  document.getElementById('tcFee').value = val;
+}
+
+function saveTukarCash() {
+  var cust = document.getElementById('tcCust').value.trim();
+  var nominal = Number(document.getElementById('tcNominal').value);
+  var fee = Number(document.getElementById('tcFee').value);
+  var metode = document.getElementById('tcMetode').value;
+  var admin = sessionStorage.getItem('sin_user');
+
+  if (!cust || nominal <= 0) return showNotification("Gagal", "Lengkapi nama customer dan nominal cash.", "info");
+
+  google.script.run.withSuccessHandler(function(res) {
+    showNotification("Berhasil", res.message, "success");
+    document.getElementById('tcCust').value = "";
+    document.getElementById('tcNominal').value = "";
+    document.getElementById('tcFee').value = "5000";
+    refreshAppData(true, 'tukarCash');
+    loadDashboard();
+  }).saveData('tukarCash', { customer: cust, nominal: nominal, fee: fee, metode: metode, admin: admin });
+}
+
+function renderTukarCashTable() {
+  var tbody = document.getElementById('tukarCashTableBody');
+  var search = document.getElementById('searchTukarCash').value.toLowerCase();
+  var pagContainer = document.getElementById('tukarCashPagination');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  
+  var filtered = listTukarCash.filter(function(x) {
+    return x.customer.toLowerCase().indexOf(search) !== -1;
+  });
+
+  var totalItems = filtered.length;
+  var totalPages = Math.ceil(totalItems / rowsPerPage);
+  if (currentPageTukarCash > totalPages) currentPageTukarCash = 1;
+  var start = (currentPageTukarCash - 1) * rowsPerPage;
+  var paged = filtered.slice(start, start + rowsPerPage);
+
+  renderPaginationUI(pagContainer, totalPages, currentPageTukarCash, function(p) {
+    currentPageTukarCash = p; renderTukarCashTable(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if (pagContainer) pagContainer.classList.toggle('hidden', totalPages <= 1);
+
+  tbody.innerHTML = paged.map(function(x) {
+    var actionBtn = isElevated() ? 
+        '<div class="flex gap-2 justify-center">' +
+          '<button onclick="openEditTukarCash(' + x.rowIndex + ')" class="bg-blue-50 text-blue-600 p-2 rounded-xl hover:bg-blue-100 transition-colors"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg></button>' +
+          '<button onclick="deleteTukarCash(' + x.rowIndex + ')" class="bg-red-50 text-red-600 p-2 rounded-xl hover:bg-red-100 transition-colors"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>' +
+        '</div>' : '';
+
+    return '<tr>' +
+        '<td class="py-4 px-8 text-gray-500 text-[10px]">' + x.waktu + '</td>' +
+        '<td class="py-4 px-4 font-bold text-gray-800">' + esc(x.customer) + '</td>' +
+        '<td class="py-4 px-4 text-right font-black text-red-600">' + rupiah(x.nominal) + '</td>' +
+        '<td class="py-4 px-4 text-right font-bold text-green-600">' + rupiah(x.fee) + '</td>' +
+        '<td class="py-4 px-4 text-center"><span class="bg-blue-50 text-blue-600 px-2 py-1 rounded-lg text-[9px] font-bold uppercase">' + esc(x.metode) + '</span></td>' +
+        '<td class="py-4 px-8 text-center">' + actionBtn + '</td>' +
+      '</tr>';
+  }).join('');
+  
+  var emptyState = document.getElementById('tukarCashEmptyState');
+  if (emptyState) emptyState.classList.toggle('hidden', filtered.length > 0);
+}
+
+function openEditTukarCash(rowIndex) {
+  var item = listTukarCash.find(function(x) { return x.rowIndex === rowIndex; });
+  if (!item) return;
+  document.getElementById('editTcRowIndex').value = rowIndex;
+  document.getElementById('editTcCust').value = item.customer;
+  document.getElementById('editTcNominal').value = item.nominal;
+  document.getElementById('editTcFee').value = item.fee;
+  document.getElementById('editTcMetode').value = item.metode;
+  document.getElementById('editTukarCashModal').classList.remove('hidden');
+}
+
+function closeEditTukarCashModal() {
+  document.getElementById('editTukarCashModal').classList.add('hidden');
+}
+
+function saveEditTukarCash() {
+  var rowIndex = document.getElementById('editTcRowIndex').value;
+  var customer = document.getElementById('editTcCust').value.trim();
+  var nominal = Number(document.getElementById('editTcNominal').value);
+  var fee = Number(document.getElementById('editTcFee').value);
+  var metode = document.getElementById('editTcMetode').value;
+  var admin = sessionStorage.getItem('sin_user');
+  var btn = document.getElementById('btnSaveEditTc');
+
+  if (!customer || nominal <= 0) return showNotification("Gagal", "Lengkapi nama dan nominal.", "info");
+
+  btn.disabled = true; btn.innerText = "Menyimpan...";
+  google.script.run
+    .withSuccessHandler(function(res) {
+      showNotification("Berhasil", res.message, "success");
+      closeEditTukarCashModal();
+      refreshAppData(true, 'tukarCash');
+      loadDashboard();
+      btn.disabled = false; btn.innerText = "SIMPAN PERUBAHAN";
+    })
+    .withFailureHandler(function(err) {
+      showNotification("Gagal", err.message, "error");
+      btn.disabled = false; btn.innerText = "SIMPAN PERUBAHAN";
+    })
+    .updateData('tukarCash', { rowIndex: rowIndex, customer: customer, nominal: nominal, fee: fee, metode: metode, admin: admin });
+}
+
+function deleteTukarCash(rowIndex) {
+  var admin = sessionStorage.getItem('sin_user');
+  showConfirm("Hapus Catatan?", "Apakah Anda yakin ingin menghapus data tukar cash ini? Saldo akan dikalkulasi ulang.", function() {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        showNotification("Terhapus", res.message, "success");
+        refreshAppData(true, 'tukarCash');
+        loadDashboard();
+      })
+      .deleteData('tukarCash', { rowIndex: rowIndex, admin: admin });
+  });
+}
+
+</script>

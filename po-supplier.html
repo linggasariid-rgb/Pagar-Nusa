@@ -1,0 +1,88 @@
+<div class="space-y-6">
+  <div class="card p-4 lg:p-6 bg-white shadow-xl overflow-hidden">
+    <div class="flex flex-col lg:flex-row gap-6">
+      <!-- SISI KIRI: INPUT & KONTROL (TETAP TERLIHAT) -->
+      <div class="lg:w-80 flex flex-col gap-4">
+        <div class="border-b pb-3">
+          <h3 class="text-lg font-black text-gray-900 uppercase tracking-tight">Purchase Order</h3>
+          <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-0.5">Input Item PO</p>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label>No. PO</label>
+            <input id="poNumber" class="font-bold text-black !bg-gray-50" readonly placeholder="Generating...">
+          </div>
+          <div>
+            <label>Produk</label>
+            <select id="poProduk" onchange="updatePoHarga()"></select>
+          </div>
+          <div>
+            <label>Harga Beli</label>
+            <input type="number" id="poHarga" placeholder="0">
+          </div>
+          <div>
+            <label>Jumlah (Qty)</label>
+            <div class="flex gap-2">
+              <input type="number" id="poQty" placeholder="0" class="flex-1" onkeydown="if(event.key==='Enter') addPoItem()">
+              <button onclick="addPoItem()" class="bg-blue-600 text-white px-4 rounded-xl font-bold hover:bg-blue-700 shadow-lg shadow-blue-100">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2 mt-4 pt-4 border-t border-gray-100">
+          <button id="btnProcessPo" onclick="processPoToStock()" class="w-full bg-green-600 text-white font-bold py-3.5 rounded-xl shadow-lg hover:bg-green-700 transition-all text-xs">PROSES KE STOK</button>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="exportPo('thermal')" class="bg-gray-700 text-white font-bold py-3 rounded-xl shadow-lg hover:bg-gray-800 transition-all text-[10px] flex items-center justify-center gap-1">
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+              PRINT THERMAL
+            </button>
+            <button onclick="exportPo('jpg')" class="bg-blue-600 text-white font-bold py-3 rounded-xl shadow-lg hover:bg-blue-700 transition-all text-[10px] flex items-center justify-center gap-1">
+              JPG
+            </button>
+          </div>
+          <button onclick="resetPo()" class="w-full bg-gray-50 text-gray-400 font-bold py-3 rounded-xl hover:bg-gray-100 transition-all text-xs">RESET FORM</button>
+        </div>
+      </div>
+
+      <!-- SISI KANAN: PREVIEW PO (KERTAS PO) -->
+      <div class="flex-1 bg-gray-50 rounded-3xl p-4 lg:p-6 overflow-y-auto max-h-[70vh] lg:max-h-none custom-scrollbar">
+        <div id="poCaptureArea" class="bg-white border border-gray-100 rounded-2xl p-6 md:p-8 pb-24 md:pb-24 max-w-2xl mx-auto shadow-sm scale-90 lg:scale-100 origin-top">
+          <div class="text-center border-b-2 border-dashed border-black pb-4 mb-6">
+            <h1 class="text-3xl font-black uppercase text-black tracking-tighter">MS Pagar Nusa</h1>
+            <h2 class="text-lg font-bold tracking-tighter uppercase">Purchase Order</h2>
+            <p class="text-[15px] font-bold text-black italic">Jln. Sukamulya No. 59 Bandung</p>
+            <p id="poPreviewNumber" class="text-xs font-bold text-blue-600 mt-1"></p>
+            <p class="text-[10px] text-gray-400 mt-1" id="poCurrentDate"></p>
+          </div>
+
+          <table class="w-full text-[25px] mb-6">
+            <thead>
+              <tr class="text-left font-black text-black border-b-2 border-black">
+                <th class="py-2 text-black uppercase text-[20px] tracking-wider">Produk</th>
+                <th class="py-2 text-center text-black uppercase text-[20px] tracking-wider">Qty</th>
+                <th class="py-2 text-right text-black uppercase text-[20px] tracking-wider">Subtotal</th>
+                <th class="py-2 text-center text-black uppercase text-[20px] tracking-wider no-print">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="poTableBody"></tbody>
+          </table>
+
+          <div class="space-y-4 pt-6">
+            <div class="flex justify-between items-center text-[25px] font-bold">
+              <span class="text-black uppercase tracking-widest">Total Qty Produk</span>
+              <span id="poTotalQty" class="text-[25px] font-black text-black">0 Bks</span>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-[28px] font-black text-black">GRAND TOTAL</span>
+              <span id="poGrandTotal" class="text-[28px] font-black text-black">Rp 0</span>
+            </div>
+            <div class="pt-8 text-center border-t border-dashed border-black">
+              <p class="text-[26px] font-black italic text-black">Hatur Nuhun</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

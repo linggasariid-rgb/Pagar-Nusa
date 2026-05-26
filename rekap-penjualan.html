@@ -1,0 +1,33 @@
+<div class="card mt-6 overflow-x-auto lg:!overflow-visible border-none shadow-xl">
+  <div class="px-8 py-6 border-b border-gray-50 flex flex-col md:flex-row justify-between items-center bg-white gap-4">
+    <div>
+      <h3 class="text-xl font-bold text-gray-900">Riwayat Transaksi</h3>
+      <p class="text-xs text-gray-400 mt-1">Daftar penjualan produk terbaru</p>
+    </div>
+    <div class="w-full md:w-64">
+       <input type="text" id="searchRekap" oninput="renderRekapTable()" placeholder="Cari nota atau nama..." class="!p-2.5 !text-xs !rounded-xl border-gray-100">
+    </div>
+  </div>
+  <div class="overflow-x-auto lg:!overflow-visible bg-white">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-50 text-gray-400 uppercase text-[10px] tracking-widest font-bold sticky top-16 lg:top-0 z-[20] shadow-sm">
+        <tr>
+          <th class="text-left py-4 px-8">Waktu</th>
+          <th class="text-left py-4 px-4">Nota</th>
+          <th class="text-left py-4 px-4">Customer</th>
+          <th class="text-left py-4 px-4">Produk</th>
+          <th class="text-right py-4 px-4">Qty</th>
+          <th class="text-right py-4 px-4">Total</th>
+          <th class="text-center py-4 px-4">Metode</th>
+          <th class="text-center py-4 px-8">Status</th>
+        </tr>
+      </thead>
+      <tbody id="rekapTableBody" class="divide-y divide-gray-50"></tbody>
+    </table>
+    <div id="rekapPagination" class="p-6 border-t border-gray-50 flex justify-center gap-2 bg-white"></div>
+  </div>
+  <div id="rekapEmptyState" class="hidden py-24 text-center text-gray-300 italic bg-white flex flex-col items-center gap-2">
+    <svg class="w-12 h-12 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012-2"></path></svg>
+    <p>Belum ada data transaksi untuk ditampilkan.</p>
+  </div>
+</div>

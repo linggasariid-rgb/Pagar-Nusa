@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+  <title>POS MS Pagar Nusa</title>
+  
+  <!-- 
+    DEVELOPMENT NOTE: Menggunakan Play CDN. 
+    Untuk Production: Compile CSS via Tailwind CLI dan masukkan ke style.html untuk performa maksimal.
+  -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="theme-color" content="#3b82f6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3144/3144456.png">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <?!= include('style'); ?>
+</head>
+<body class="overflow-x-hidden">
+
+<!-- LOGIN SCREEN -->
+<div id="login-screen" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[3000] flex items-center justify-center p-4">
+  <div class="bg-white w-full max-w-sm rounded-3xl p-8 shadow-2xl flex flex-col gap-6">
+    <div class="text-center">
+      <div class="h-16 w-16 bg-blue-500 rounded-2xl mx-auto mb-4 flex items-center justify-center shadow-lg shadow-blue-500/30">
+        <span class="text-white font-bold text-3xl">S</span>
+      </div>
+      <h2 class="text-3xl font-black bg-gradient-to-r from-blue-600 to-blue-800 bg-clip-text text-transparent italic">MS Pagar Nusa</h2>
+      <p class="text-gray-600 text-sm font-semibold mt-1">Jln. Sukamulya No. 59 Bandung</p>
+    </div>
+    <div class="space-y-4">
+      <div>
+        <label>Username</label>
+        <input type="text" id="login-user" placeholder="Nama user...">
+      </div>
+      <div>
+        <label>Password</label>
+        <input type="password" id="login-pass" placeholder="••••••••">
+      </div>
+      <button id="btn-login" onclick="handleLogin()" class="w-full bg-black text-white font-bold py-4 rounded-2xl hover:bg-gray-800 transition-all" aria-label="Masuk ke sistem">MASUK</button>
+      <div class="flex justify-between mt-2 text-[10px] font-bold uppercase tracking-widest px-2">
+        <button onclick="openRegisterModal()" class="text-blue-600 hover:text-blue-800 transition-colors">Daftar Akun Baru</button>
+        <button onclick="handleForgotPassword()" class="text-gray-400 hover:text-gray-600 transition-colors">Lupa Password?</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="app-container" class="flex hidden">
+  <!-- Sidebar -->
+  <aside id="sidebar" class="text-white flex flex-col !bg-transparent">
+    <div class="mb-10 px-4 pt-4">
+      <div class="flex items-center mb-3">
+        <div class="flex items-center gap-2">
+        <div class="h-10 w-10 bg-blue-500 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/30 flex-shrink-0">
+          <span class="font-bold text-xl">S</span>
+        </div>
+        <h1 class="text-base font-bold tracking-tight whitespace-nowrap">Rekap Penjualan</h1>
+        </div>
+      </div>
+      <p class="text-xs text-gray-400 uppercase tracking-widest font-semibold">Master Stokis Pagar Nusa</p> 
+      <p class="text-[10px] text-gray-500 mt-1 leading-relaxed border-b border-gray-800 pb-2">Jln. Sukamulya No. 59 Sukagalih Sukajadi Bandung</p>
+      <p class="text-[10px] text-blue-400 mt-2 font-bold">User: <span id="display-user">-</span></p>
+    </div>
+
+    <div class="px-4 mb-4">
+      <p class="text-xs font-bold text-blue-400 uppercase tracking-widest">Menu Utama</p>
+    </div>
+
+    <nav class="flex-1 flex flex-col overflow-y-auto overflow-x-hidden custom-scrollbar">
+      <button type="button" onclick="showPage('dashboardPage')" class="sidebar-btn" id="btn-dashboardPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        Dashboard
+      </button>
+      <button type="button" onclick="showPage('inputPage')" class="sidebar-btn" id="btn-inputPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+        Input Penjualan
+      </button>
+      <button type="button" onclick="showPage('rekapPage')" class="sidebar-btn" id="btn-rekapPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2a2 2 0 00-2-2H5a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v8m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v12a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        Laporan Rekap
+      </button>
+      <button type="button" onclick="showPage('detailPenjualanPage')" class="sidebar-btn" id="btn-detailPenjualanPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012-2"/></svg>
+        Detail Penjualan
+      </button>
+      <button type="button" onclick="showPage('tagihanPage')" class="sidebar-btn" id="btn-tagihanPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+        Tagihan
+      </button>
+      <button type="button" onclick="showPage('stokPage')" class="sidebar-btn" id="btn-stokPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 11v10l8 4"/></svg>
+        Laporan Stok
+      </button>
+      <button type="button" onclick="showPage('poSupplierPage')" class="sidebar-btn" id="btn-poSupplierPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+        PO Supplier
+      </button>
+      <button type="button" onclick="showPage('masterProdukPage')" class="sidebar-btn" id="btn-masterProdukPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+        Master Produk
+      </button>
+      <button type="button" onclick="showPage('loyaltyPage')" class="sidebar-btn" id="btn-loyaltyPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-7.714 2.143L11 21l-2.286-6.857L1 12l7.714-2.143L11 3z"/></svg>
+        Loyalty & Poin
+      </button>
+      <button type="button" onclick="showPage('logStokPage')" class="sidebar-btn" id="btn-logStokPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        Log Mutasi Stok
+      </button>
+      <button type="button" onclick="showPage('logLoyaltyPage')" class="sidebar-btn" id="btn-logLoyaltyPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        Log Klaim Poin
+      </button>
+      <button type="button" onclick="showPage('logPembayaranPage')" class="sidebar-btn" id="btn-logPembayaranPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012-2"></path></svg>
+        Log Pembayaran
+      </button>
+      <button type="button" onclick="showPage('pengeluaranPage')" class="sidebar-btn" id="btn-pengeluaranPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+        Log Pengeluaran
+      </button>
+      <button type="button" onclick="showPage('tukarCashPage')" class="sidebar-btn" id="btn-tukarCashPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        Tukar Cash
+      </button>
+      <button type="button" onclick="showPage('customerPage')" class="sidebar-btn" id="btn-customerPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+        Master Customer
+      </button>
+      <button type="button" onclick="showPage('galleryPage')" class="sidebar-btn" id="btn-galleryPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+        Galeri Foto
+      </button>
+      <button type="button" onclick="showPage('settingsPage')" class="sidebar-btn" id="btn-settingsPage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        Pengaturan
+      </button>
+      <button type="button" onclick="handleLogout()" class="sidebar-btn mt-auto !text-red-400 hover:!bg-red-950/30">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+        Logout
+      </button>
+    </nav>
+     
+  </aside>
+
+  <!-- Main Content Area -->
+  <main class="content">
+    <div class="w-full px-4 md:px-8 flex flex-col items-stretch gap-8">
+      <header class="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+      <div class="flex items-center gap-4" role="banner">
+        <button onclick="toggleSidebar()" class="hidden lg:block p-2 rounded-xl hover:bg-gray-100 text-gray-600">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <h2 id="pageTitle" class="text-2xl md:text-3xl font-black text-gray-900 tracking-tight leading-none">Memuat...</h2>
+      </div>
+        <div class="bg-white px-5 py-2.5 rounded-2xl shadow-sm border border-gray-100 text-xs md:text-sm font-medium text-gray-600" id="currentDate"></div>
+      </header>
+
+      <!-- SECTION: INPUT PENJUALAN -->
+      <?!= include('input-penjualan'); ?>
+
+      <!-- SECTION: DASHBOARD UTAMA -->
+      <div id="dashboardPage" class="page-section hidden space-y-8">
+        <?!= include('dashboard'); ?>
+      </div> 
+
+      <div id="rekapPage" class="page-section hidden">
+        <?!= include('rekap-penjualan'); ?> 
+      </div>
+
+      <!-- SECTION: DETAIL PENJUALAN -->
+      <div id="detailPenjualanPage" class="page-section hidden w-full">
+        <?!= include('detail-penjualan'); ?>
+      </div>
+
+      <!-- SECTION: TAGIHAN -->
+      <?!= include('tagihan-karyawan'); ?>
+
+      <!-- SECTION: MANAJEMEN STOK -->
+      <div id="stokPage" class="page-section hidden">
+        <?!= include('stok-management'); ?>
+      </div>
+
+      <!-- SECTION: PO SUPPLIER -->
+      <div id="poSupplierPage" class="page-section hidden">
+        <?!= include('po-supplier'); ?>
+      </div>
+
+      <!-- SECTION: LOG MUTASI STOK -->
+      <div id="logStokPage" class="page-section hidden">
+        <?!= include('log-stok'); ?>
+      </div>
+
+      <!-- SECTION: PENGELUARAN -->
+      <div id="pengeluaranPage" class="page-section hidden">
+        <?!= include('pengeluaran'); ?>
+      </div>
+
+      <!-- SECTION: TUKAR CASH -->
+      <div id="tukarCashPage" class="page-section hidden">
+        <?!= include('tukar-cash'); ?>
+      </div>
+
+      <!-- SECTION: MASTER PRODUK -->
+      <div id="masterProdukPage" class="page-section hidden">
+        <?!= include('master-produk'); ?>
+      </div>
+
+      <!-- SECTION: GALLERY MANAGEMENT -->
+      <div id="galleryPage" class="page-section hidden space-y-6">
+        <div class="card md:flex-row items-center justify-between gap-6 p-6">
+          <div>
+            <h3 class="text-xl font-bold text-gray-900">Manajemen Galeri</h3>
+            <p class="text-xs text-gray-400 mt-1">Foto di sini akan muncul secara otomatis di Dashboard.</p>
+          </div>
+          <button onclick="openAddGalleryModal()" class="bg-blue-600 text-white font-bold py-3 px-6 rounded-xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-100 flex-shrink-0">
+            + TAMBAH FOTO
+          </button>
+        </div>
+        <div class="card !overflow-visible overflow-x-auto p-0 border-none shadow-xl">
+          <table class="w-full text-sm">
+            <thead class="bg-gray-50 border-b border-gray-100 sticky top-16 lg:top-0 z-[20] shadow-sm">
+              <tr class="text-gray-400 uppercase text-[10px] tracking-widest">
+                <th class="text-left py-5 px-8">Preview Foto</th>
+                <th class="text-left py-5 px-4">Label/Keterangan</th>
+                <th class="text-center py-5 px-8">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="galleryTableBody" class="divide-y divide-gray-50"></tbody>
+          </table>
+          <div id="galleryEmptyState" class="hidden py-24 text-center text-gray-300 italic flex flex-col items-center gap-2">
+            <p>Belum ada foto dalam galeri.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION: SETTINGS -->
+      <div id="settingsPage" class="page-section hidden">
+        <?!= include('settings'); ?>
+      </div>
+
+      <!-- SECTION: LOYALTY & POIN -->
+      <div id="loyaltyPage" class="page-section hidden space-y-6">
+        <div class="card md:flex-row items-end justify-between gap-6 p-6 md:p-8">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1">
+            <div>
+              <label>Pilih Periode Bulan</label>
+              <input type="month" id="loyaltyPeriode" onchange="loadLoyalty()">
+            </div>
+            <div>
+              <label>Cari Customer</label>
+              <div class="flex gap-2">
+                <input type="text" id="searchLoyalty" oninput="renderLoyaltyTable()" placeholder="Cari nama...">
+                <button onclick="clearLoyaltyFilter()" class="bg-blue-600 text-white px-4 rounded-xl text-[10px] font-bold shadow-lg shadow-blue-100">CARI</button>
+              </div>
+            </div>
+          </div>
+          <div class="bg-blue-600 px-10 py-5 rounded-[2rem] text-right min-w-[250px] shadow-xl shadow-blue-200">
+            <p class="text-[10px] font-bold text-blue-100 uppercase tracking-widest">Total Poin Periode Ini</p>
+            <p id="totalPoinDisplay" class="text-3xl font-black text-white tracking-tighter">0</p>
+          </div>
+        </div>
+
+        <div class="card lg:!overflow-visible overflow-x-auto p-0 border-none shadow-xl">
+          <table class="w-full text-sm">
+            <thead class="bg-gray-50 border-b border-gray-100 sticky top-16 lg:top-0 z-[20] shadow-sm">
+              <tr class="text-gray-400 uppercase text-[10px] tracking-widest">
+                <th class="text-left py-5 px-8">Nama Customer</th>
+                <th class="text-center py-5 px-2">Bln Lalu</th>
+                <th class="text-center py-5 px-2 text-blue-600">Masuk bulan ini</th>
+                <th class="text-center py-5 px-2 text-indigo-600">Total Poin</th>
+                <th class="text-center py-5 px-2 text-red-500">Klaim</th>
+                <th class="text-center py-5 px-2 font-black text-gray-900 bg-gray-50/50">Sisa Poin</th>
+                <th class="text-center py-5 px-4">Status</th>
+                <th class="text-center py-5 px-8">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="loyaltyTableBody" class="divide-y divide-gray-50"></tbody>
+          </table>
+          <div id="loyaltyPagination" class="p-6 border-t border-gray-50 flex justify-center gap-2 bg-white"></div>
+          <div id="loyaltyEmptyState" class="hidden flex flex-col items-center justify-center py-24 text-gray-300 gap-4">
+            <svg class="w-16 h-16 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"></path></svg>
+            <p class="italic font-medium">Data poin tidak ditemukan pada periode ini.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION: LOG KLAIM POIN -->
+      <div id="logLoyaltyPage" class="page-section hidden space-y-6">
+        <div class="card md:flex-row items-center justify-between gap-6 p-6">
+          <div>
+            <h3 class="text-xl font-bold text-gray-900">Riwayat Klaim Poin</h3>
+            <p class="text-xs text-gray-400 mt-1">Verifikasi data klaim untuk menangani komplain customer.</p>
+          </div>
+          <div class="w-full md:w-64">
+            <input type="text" id="searchLogLoyalty" oninput="renderLogLoyaltyTable()" placeholder="Cari nama atau keterangan..." class="!p-2.5 !text-xs !rounded-xl">
+          </div>
+        </div>
+
+        <div class="card lg:!overflow-visible overflow-x-auto p-0 border-none shadow-xl">
+          <table class="w-full text-sm">
+            <thead class="bg-gray-50 border-b border-gray-100 sticky top-16 lg:top-0 z-[20] shadow-sm">
+              <tr class="text-gray-400 uppercase text-[10px] tracking-widest">
+                <th class="text-left py-5 px-8">Waktu Klaim</th>
+                <th class="text-left py-5 px-4">Nama Customer</th>
+                <th class="text-center py-5 px-4">Poin</th>
+                <th class="text-left py-5 px-4">Bonus / Keterangan</th>
+                <th class="text-center py-5 px-8">Admin</th>
+                <th class="text-center py-5 px-8">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="logLoyaltyTableBody" class="divide-y divide-gray-50"></tbody>
+          </table>
+          <div id="logLoyaltyPagination" class="p-6 border-t border-gray-50 flex justify-center gap-2 bg-white"></div>
+          <div id="logLoyaltyEmptyState" class="hidden py-24 text-center text-gray-300 italic flex flex-col items-center gap-2">
+            <svg class="w-12 h-12 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            <p>Belum ada riwayat klaim poin.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION: LOG PEMBAYARAN HUTANG -->
+      <div id="logPembayaranPage" class="page-section hidden space-y-6">
+        <div class="card md:flex-row items-center justify-between gap-6 p-6">
+          <div>
+            <h3 class="text-xl font-bold text-gray-900">Riwayat Pembayaran Hutang</h3>
+            <p class="text-xs text-gray-400 mt-1">Daftar transaksi pelunasan piutang customer.</p>
+          </div>
+          <div class="w-full md:w-64">
+            <input type="text" id="searchLogPembayaran" oninput="renderLogPembayaranTable()" placeholder="Cari nama customer..." class="!p-2.5 !text-xs !rounded-xl">
+          </div>
+        </div>
+
+        <div class="card lg:!overflow-visible overflow-x-auto p-0 border-none shadow-xl">
+          <table class="w-full text-sm">
+            <thead class="bg-gray-50 border-b border-gray-100 sticky top-16 lg:top-0 z-[20] shadow-sm">
+              <tr class="text-gray-400 uppercase text-[10px] tracking-widest">
+                <th class="text-left py-5 px-8">Waktu Bayar</th>
+                <th class="text-left py-5 px-4">Nama Customer</th>
+                <th class="text-right py-5 px-4">Nominal</th>
+                <th class="text-center py-5 px-4">Metode</th>
+                <th class="text-center py-5 px-8">Admin</th>
+                <th class="text-center py-5 px-8">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="logPembayaranTableBody" class="divide-y divide-gray-50"></tbody>
+          </table>
+          <div id="logPembayaranPagination" class="p-6 border-t border-gray-50 flex justify-center gap-2 bg-white"></div>
+          <div id="logPembayaranEmptyState" class="hidden py-24 text-center text-gray-300 italic flex flex-col items-center gap-2">
+            <p>Belum ada riwayat pembayaran.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION: MASTER CUSTOMER -->
+      <div id="customerPage" class="page-section hidden space-y-6">
+        <div class="card !overflow-visible border-none shadow-xl">
+          <div class="px-8 py-6 border-b border-gray-50 flex flex-col md:flex-row justify-between items-center bg-white gap-4">
+            <div>
+              <h3 class="text-xl font-bold text-gray-900">Data Master Pelanggan</h3>
+              <p class="text-xs text-gray-400 mt-1">Kelola data mitra dan karyawan</p>
+            </div>
+            <div class="w-full md:w-80">
+               <div class="flex gap-2 no-print">
+                 <input type="text" id="searchCustomerMaster" oninput="renderCustomerTable()" placeholder="Cari nama atau kontak..." class="!p-2.5 !text-xs !rounded-xl">
+                 <button onclick="clearCustomerFilter()" class="bg-blue-600 text-white px-4 rounded-xl text-[10px] font-bold shadow-lg shadow-blue-100">CARI</button>
+               </div>
+            </div>
+          </div>
+          <div class="overflow-x-auto bg-white rounded-b-3xl">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-50 text-gray-400 uppercase text-[10px] tracking-widest font-bold sticky top-16 lg:top-0 z-[20] shadow-sm">
+                <tr>
+                  <th class="text-left py-4 px-8">ID</th>
+                  <th class="text-left py-4 px-8">Foto</th>
+                  <th class="text-left py-4 px-4">Nama Customer</th>
+                  <th class="text-center py-4 px-4">Status</th>
+                  <th class="text-center py-4 px-4 text-blue-600">Poin</th>
+                  <th class="text-right py-4 px-4 text-red-600">Total Tagihan</th>
+                  <th class="text-center py-4 px-8">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="customerTableBody" class="divide-y divide-gray-50"></tbody>
+            </table>
+            <div id="customerPagination" class="p-6 border-t border-gray-50 flex justify-center gap-2 bg-white"></div>
+          </div>
+          <div id="customerEmptyState" class="hidden py-24 text-center text-gray-300 italic bg-white flex flex-col items-center gap-2">
+            <svg class="w-12 h-12 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+            <p>Data customer tidak ditemukan.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- FOOTER UTAMA -->
+      <footer class="mt-4 pb-4 text-center text-[11px] font-black text-gray-800 uppercase tracking-[0.2em]">
+        &copy; MS Pagar Nusa. Powered by <span class="text-blue-700">ΘTiez™</span> &reg;2026 &nbsp;&bull;&nbsp; Crafted by <span class="text-indigo-700">ΘElsatya™</span> &reg;2026
+      </footer>
+
+    </div>
+  </main>
+</div>
+
+<!-- Mobile Top Navigation Bar -->
+<div id="mobile-top-nav" class="hidden lg:hidden fixed top-0 left-0 right-0 bg-gray-900 text-white z-[1500] flex items-center justify-between px-6 py-4 shadow-xl">
+  <div class="flex items-center gap-3">
+    <div class="h-8 w-8 bg-blue-500 rounded-lg flex items-center justify-center shadow-lg shadow-blue-500/20">
+      <span class="font-bold text-lg text-white">S</span>
+    </div>
+    <span class="font-bold tracking-tight text-sm uppercase tracking-widest text-blue-400">MS Pagar Nusa</span>
+  </div>
+  <button onclick="toggleSidebar()" class="p-2 hover:bg-gray-800 rounded-xl transition-colors">
+    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+    </svg>
+  </button>
+</div>
+
+<!-- Sidebar Overlay for Mobile -->
+<div class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+<!-- MODAL REGISTRASI CUSTOMER BARU -->
+<div id="newCustomerModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[2000] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-10 flex flex-col gap-6 animate-[fadeIn_0.2s_ease-out]">
+    <div class="border-b pb-4">
+      <h3 class="text-2xl font-black text-gray-900 tracking-tight">Customer Baru</h3>
+      <p class="text-sm text-gray-500 mt-1">Nama ini tidak ditemukan. Silahkan lengkapi data Master-Pelanggan.</p>
+    </div>
+    
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-col">
+        <label class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">Nama Customer</label>
+        <span id="newCustBadge" class="hidden bg-blue-100 text-blue-600 text-[10px] font-bold px-2 py-1 rounded-md w-fit mb-1">CUSTOMER BARU</span>
+        <input id="modalCustName" readonly class="bg-gray-50 font-bold border-gray-100">
+      </div>
+      <div class="flex flex-col">
+        <label class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">Jenis Customer</label>
+        <select id="modalCustJenis" class="p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-black/5">
+          <option value="Karyawan">Karyawan</option>
+          <option value="Mitra">Mitra</option>
+        </select>
+      </div>
+      <div class="flex flex-col">
+        <label class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">No. Kontak (WhatsApp)</label>
+        <input id="modalCustKontak" type="tel" placeholder="08xxxxxxxxxx" class="p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-black/5">
+      </div>
+      <div class="flex flex-col items-center gap-3">
+        <label class="text-xs font-bold text-gray-400 uppercase tracking-widest self-start">Photo Customer</label>
+        <div id="photoPreviewContainer" class="w-32 h-32 bg-gray-100 rounded-2xl flex items-center justify-center overflow-hidden border-2 border-dashed border-gray-200">
+           <img id="photoPreview" class="hidden w-full h-full object-cover" alt="Preview foto customer">
+           <svg id="photoPlaceholder" class="w-10 h-10 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        </div>
+        <div id="selectedPhotoContainer" class="hidden text-[10px] text-green-600 font-bold italic">Foto terpilih siap diupload</div>
+        <button onclick="document.getElementById('photoInput').click()" class="text-xs font-bold text-blue-600 hover:text-blue-800">
+          Ambil Foto / Galeri
+        </button>
+        <input type="file" id="photoInput" accept="image/*" capture="camera" class="hidden" onchange="handlePhoto(this)">
+      </div>
+    </div>
+
+    <div class="flex gap-3 mt-4">
+      <button onclick="closeModal()" class="flex-1 px-6 py-4 rounded-2xl font-bold text-gray-400 hover:bg-gray-50 transition-all text-sm">Batal</button>
+      <button id="btnRegSubmit" onclick="registerCustomer()" class="flex-[2] bg-black text-white font-bold py-4 rounded-2xl shadow-xl shadow-black/20 hover:bg-gray-800 transition-all">
+        Daftarkan Customer
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL EDIT CUSTOMER -->
+<div id="editCustomerModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[2000] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-10 flex flex-col gap-6 animate-[fadeIn_0.2s_ease-out]">
+    <div class="border-b pb-4">
+      <h3 class="text-2xl font-black text-gray-900 tracking-tight">Edit Data Customer</h3>
+      <p class="text-sm text-gray-500 mt-1">Perbarui informasi pelanggan di bawah ini.</p>
+    </div>
+    
+    <input type="hidden" id="editCustOldName">
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-col">
+        <label>Nama Customer</label>
+        <input id="editCustName" class="font-bold">
+      </div>
+      <div class="flex flex-col">
+        <label>Jenis Customer</label>
+        <select id="editCustJenis">
+          <option value="Karyawan">Karyawan</option>
+          <option value="Mitra">Mitra</option>
+        </select>
+      </div>
+      <div class="flex flex-col">
+        <label>No. Kontak (WhatsApp)</label>
+        <input id="editCustKontak" type="tel" placeholder="08xxxxxxxxxx">
+      </div>
+      <div class="flex flex-col items-center gap-3">
+        <label>Status Keanggotaan</label>
+        <select id="editCustStatus" class="p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-black/5">
+          <option value="aktif">Aktif</option>
+          <option value="nonaktif">Nonaktif</option>
+        </select>
+      </div>
+      <div class="flex flex-col items-center gap-3">
+        <label class="self-start">Update Foto</label>
+        <div class="w-32 h-32 bg-gray-100 rounded-2xl flex items-center justify-center overflow-hidden border-2 border-dashed border-gray-200">
+           <img id="editCustPhotoPreview" class="w-full h-full object-cover" alt="Edit foto customer">
+        </div>
+        <button onclick="document.getElementById('editCustPhotoInput').click()" class="text-xs font-bold text-blue-600 hover:text-blue-800">
+          Ubah Foto
+        </button>
+        <input type="file" id="editCustPhotoInput" accept="image/*" capture="camera" class="hidden" onchange="handleEditPhoto(this)">
+      </div>
+    </div>
+
+    <div class="flex gap-3 mt-4">
+      <button onclick="closeEditCustomerModal()" class="flex-1 px-6 py-4 rounded-2xl font-bold text-gray-400 hover:bg-gray-50 transition-all text-sm">Batal</button>
+      <button id="btnUpdateCustSubmit" onclick="updateCustomer()" class="flex-[2] bg-black text-white font-bold py-4 rounded-2xl shadow-xl shadow-black/20 hover:bg-gray-800 transition-all">
+        Simpan Perubahan
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL PHOTO CUSTOMER -->
+<div id="photoCustomerModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[2000] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 flex flex-col gap-4 animate-[fadeIn_0.2s_ease-out]">
+    <div class="flex justify-between items-center border-b pb-3">
+      <h3 id="photoModalTitle" class="text-xl font-black text-gray-900 tracking-tight">Foto Customer</h3>
+      <button onclick="closePhotoModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+    <div class="w-full h-64 bg-gray-100 rounded-xl overflow-hidden flex items-center justify-center">
+      <img id="customerPhotoDisplay" class="w-full h-full object-contain" alt="Foto customer besar">
+    </div>
+    <button onclick="closePhotoModal()" class="bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-all">Tutup</button>
+  </div>
+</div>
+
+<!-- MODAL PEMBAYARAN HUTANG -->
+<div id="paymentModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[2000] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-8 flex flex-col gap-5 animate-[fadeIn_0.2s_ease-out]">
+    <div class="border-b pb-3">
+      <h3 class="text-xl font-black text-gray-900 tracking-tight">Pembayaran Tagihan</h3>
+    </div>
+    <div class="space-y-3">
+      <div class="bg-gray-50 p-4 rounded-2xl border border-gray-100">
+        <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Customer</p>
+        <p id="payCustName" class="font-bold text-gray-800"></p>
+        <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-2">No. Nota</p>
+        <p id="payNota" class="font-bold text-blue-600"></p>
+        <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-2">Rincian Barang</p>
+        <p id="payDetails" class="text-xs text-gray-600 italic"></p>
+      </div>
+      <div>
+        <label>Metode Pembayaran</label>
+        <select id="payMethod" class="p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-black/5">
+          <option value="Cash">Cash (Tunai)</option>
+          <option value="Transfer">Transfer Bank</option>
+        </select>
+      </div>
+      <div>
+        <label>Total Sisa Hutang</label>
+        <input type="text" id="payTotalHutang" readonly class="bg-red-50 text-red-600 font-black border-red-100">
+      </div>
+      <div>
+        <label>Jumlah Bayar (Rp)</label>
+        <input type="number" id="payAmount" placeholder="Masukkan nominal..." class="font-black text-xl text-green-600">
+      </div>
+    </div>
+    <div class="flex gap-3 mt-2">
+      <button onclick="closePaymentModal()" class="flex-1 px-4 py-3 rounded-xl font-bold text-gray-400 hover:bg-gray-50 transition-all text-sm">Batal</button>
+      <button id="btnConfirmPay" onclick="confirmPayment()" class="flex-[2] bg-black text-white font-bold py-3 rounded-xl shadow-lg hover:bg-gray-800 transition-all">KONFIRMASI BAYAR</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL PEMBAYARAN LANGSUNG (KASIR) -->
+<div id="directPaymentModal" class="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center hidden z-[2000] p-0 sm:p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-t-[1.5rem] sm:rounded-3xl shadow-2xl w-full max-w-xl flex flex-col max-h-[95dvh] sm:max-h-[92vh] animate-[popIn_0.3s_cubic-bezier(0.34,1.56,0.64,1)] overflow-hidden">
+    <!-- Handle Bar ala Aplikasi Mobile -->
+    <div class="w-12 h-1.5 bg-gray-200 rounded-full mx-auto mt-4 mb-1 sm:hidden flex-shrink-0"></div>
+    
+    <div class="border-b flex-shrink-0 bg-white flex justify-between items-center pr-6">
+      <h3 class="text-xl font-black text-gray-900 tracking-tight p-5 pb-4">Pembayaran Penjualan</h3>
+      <!-- Tombol Tutup Cepat (Mobile Only) -->
+      <button onclick="closeDirectPaymentModal()" class="text-gray-400 hover:text-gray-600 transition-colors sm:hidden p-2">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </div>
+    <div class="space-y-4 p-5 pt-4 flex-1 overflow-y-auto custom-scrollbar min-h-0">
+      <div class="bg-blue-50 p-4 rounded-2xl border border-blue-100 text-center">
+        <p class="text-[10px] font-bold text-blue-400 uppercase tracking-widest mb-1">Total Tagihan</p>
+        <p id="dpTotalTagihan" class="text-3xl font-black text-blue-600 tracking-tighter">Rp 0</p>
+      </div>
+      <div class="mt-4">
+        <label id="dpAmountLabel">Uang yang Diterima (Rp)</label>
+        <input type="number" id="dpAmountReceived" oninput="calculateDirectPayment()" placeholder="Masukkan nominal..." class="font-black text-xl text-green-600">
+      </div>
+      <div>
+        <label>Konfirmasi Metode Pembayaran</label>
+        <select id="dpMethod" onchange="calculateDirectPayment()">
+          <option value="Cash">Cash (Tunai)</option>
+          <option value="Transfer">Transfer</option>
+          <option value="Hutang">Hutang</option>
+        </select>
+      </div>
+      <div id="dpResultContainer" class="p-4 rounded-2xl border flex justify-between items-center hidden">
+        <span id="dpResultLabel" class="text-xs font-bold uppercase">Kembalian</span>
+        <span id="dpResultValue" class="text-lg font-black">Rp 0</span>
+      </div>
+    </div>
+    <div class="flex gap-3 p-5 pb-6 sm:pb-5 pt-4 border-t border-gray-100 bg-white flex-shrink-0 z-[20]">
+      <button onclick="closeDirectPaymentModal()" class="flex-1 px-4 py-4 rounded-2xl font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 transition-all text-sm">Batal</button>
+      <button id="btnConfirmDirectPay" onclick="confirmDirectPayment()" class="flex-[2] bg-black text-white font-bold py-4 rounded-2xl shadow-xl hover:bg-gray-800 transition-all !opacity-100">SIMPAN TRANSAKSI</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL DETAIL INVOICE (RECEIPT) -->
+<div id="invoiceModal" class="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center hidden z-[2000] p-0 sm:p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-t-[1.5rem] sm:rounded-3xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[95dvh] sm:max-h-[92vh] overflow-hidden animate-[fadeIn_0.2s_ease-out]">
+    <!-- Handle Bar ala Aplikasi Mobile -->
+    <div class="w-12 h-1.5 bg-gray-200 rounded-full mx-auto mt-4 mb-1 sm:hidden flex-shrink-0"></div>
+    
+    <!-- Tombol Tutup Cepat di Atas (Mobile Only) -->
+    <div class="flex justify-end px-6 pt-2 sm:hidden flex-shrink-0">
+       <button onclick="closeInvoiceModal()" class="text-gray-400 hover:text-gray-600 transition-colors p-2">
+         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+       </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar min-h-0">
+      <div id="receiptCaptureArea" class="bg-white p-4 pb-24"> <!-- Tambah pb-24 agar tidak kepotong saat sobek kertas -->
+    <!-- Branding Header untuk Struk Thermal/JPG -->
+    <div class="text-center border-b-2 border-dashed border-black pb-4 mb-4 pt-0 flex-shrink-0">
+      <h1 class="text-2xl font-black uppercase text-black tracking-tighter global-shop-name">MS Pagar Nusa</h1>
+      <p class="text-[15px] text-black italic global-shop-address">Jln. Sukamulya No. 59 Bandung</p>
+      <p id="invNotaLabel" class="hidden"></p>
+    </div>
+
+    <div class="space-y-4">
+      <!-- Info Section: Menggunakan Full Width Row agar lebih rapi -->
+      <div class="space-y-3 pb-4">
+        <div class="flex items-start">
+          <span class="text-[24px] font-black text-black uppercase w-24 flex-shrink-0 flex justify-between mr-2"><span>Cust</span><span>:</span></span>
+          <span id="invCustomer" class="flex-1 text-[24px] font-black text-black text-right leading-tight"></span>
+        </div>
+        <div class="flex items-start">
+          <span class="text-[24px] font-black text-black uppercase w-24 flex-shrink-0 flex justify-between mr-2"><span>TGL</span><span>:</span></span>
+          <span id="invTanggal" class="flex-1 text-[24px] font-black text-black text-right leading-tight"></span>
+        </div>
+        <div id="invStatusContainer" class="pt-4">
+          <p id="invListLabel" class="text-[24px] font-bold text-black uppercase tracking-tight">STATUS:</p>
+          <p id="invNotaList" class="font-black text-black text-[24px] break-words uppercase"></p>
+        </div>
+      </div>
+
+      <div class="py-2">
+        <table class="w-full text-[24px] table-fixed">
+          <thead>
+            <tr class="text-black text-left uppercase font-black">
+              <th class="pb-2 w-[45%] text-[24px] pl-0">Produk</th>
+              <th class="pb-2 text-center text-[24px] w-[15%]">Qty</th>
+              <th class="pb-2 text-right text-[24px] w-[40%] pr-0">Total</th>
+            </tr>
+          </thead>
+          <tbody id="invItemsBody" class="text-black"></tbody>
+        </table>
+      </div>
+
+      <div class="space-y-3">
+        <div id="invTotalQtyRow" class="flex justify-between items-center text-[25px] font-bold">
+          <span class="text-black uppercase text-[24px]">Total Qty</span>
+          <span id="invTotalQty" class="text-[24px] font-black text-black"></span>
+        </div>
+        <div id="invGrandTotalRow" class="flex flex-col items-center pt-1 text-[28px]">
+          <span class="text-[28px] font-black text-black uppercase">TOTAL:</span>
+          <span id="invTotal" class="text-[28px] font-black text-black tracking-tighter"></span>
+        </div>
+        <div id="invSisaContainer" class="flex justify-between items-center p-2.5 bg-red-50 rounded-xl mt-4 hidden">
+          <span id="invSisaLabel" class="text-xs font-bold text-red-400 uppercase">Total Piutang Customer</span>
+          <span id="invSisa" class="text-sm font-black text-red-600"></span>
+        </div>
+        <div class="pt-6 text-center">
+          <p class="text-3xl font-black italic text-black global-receipt-footer">Hatur Nuhun</p>
+        </div>
+      </div>
+    </div>
+    </div>
+    </div>
+    
+    <div class="bg-white p-4 pb-6 sm:pb-5 grid grid-cols-2 gap-3 no-print flex-shrink-0 border-t border-gray-100 shadow-[0_-10px_30px_rgba(0,0,0,0.08)] z-[20]">
+       <button id="invBtnPrint" onclick="exportReceipt('thermal')" class="bg-gray-800 text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2 hover:bg-black transition-all text-[11px] !opacity-100">
+         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+         PRINT THERMAL
+       </button>
+       <button id="invBtnJpg" onclick="exportReceipt('jpg')" class="bg-blue-600 text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2 hover:bg-blue-700 transition-all text-xs !opacity-100">
+         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+         SIMPAN JPG
+       </button>
+       <button onclick="closeInvoiceModal()" class="col-span-2 bg-black text-white font-bold py-4 rounded-2xl hover:bg-gray-800 transition-all text-sm !opacity-100">TUTUP</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL KLAIM POIN -->
+<div id="claimModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[2000] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-8 flex flex-col gap-5 animate-[fadeIn_0.2s_ease-out]">
+    <div class="border-b pb-3">
+      <h3 id="claimModalTitle" class="text-xl font-black text-gray-900 tracking-tight">Klaim Poin Bulanan</h3>
+    </div>
+    <div class="space-y-4">
+      <div class="bg-blue-50 p-4 rounded-2xl border border-blue-100">
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <p class="text-[9px] font-bold text-blue-400 uppercase tracking-widest">Customer</p>
+            <p id="claimCustName" class="font-bold text-blue-900"></p>
+          </div>
+          <div>
+            <p class="text-[9px] font-bold text-blue-400 uppercase tracking-widest">Periode</p>
+            <p id="claimPeriodeText" class="font-bold text-blue-900"></p>
+          </div>
+        </div>
+        <div class="mt-3 pt-3 border-t border-blue-100">
+          <p class="text-[9px] font-bold text-blue-400 uppercase tracking-widest">Total Poin Terkumpul</p>
+          <p id="claimTotalPoin" class="text-2xl font-black text-blue-600 italic"></p>
+        </div>
+      </div>
+      <input type="hidden" id="claimRowIndex">
+      <div>
+        <label>Poin yang Diklaim</label>
+        <input type="number" id="claimAmountInput" placeholder="Masukkan jumlah poin yang dicairkan..." min="1">
+      </div>
+      <div>
+        <label>Bonus yang Diberikan</label>
+        <input type="text" id="claimBonus" placeholder="Misal: Voucher Rp 50.000 atau Kaos">
+      </div>
+    </div>
+    <div class="flex gap-3 mt-2">
+      <button onclick="closeClaimModal()" class="flex-1 px-4 py-3 rounded-xl font-bold text-gray-400 hover:bg-gray-50 transition-all text-sm">Batal</button>
+      <button id="btnConfirmClaim" onclick="submitClaimPoin()" class="flex-[2] bg-black text-white font-bold py-3 rounded-xl shadow-lg hover:bg-gray-800 transition-all">KONFIRMASI KLAIM</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL TAMBAH GALLERY -->
+<div id="addGalleryModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[2000] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-10 flex flex-col gap-6 animate-[fadeIn_0.2s_ease-out]">
+    <div class="border-b pb-4">
+      <h3 class="text-2xl font-black text-gray-900 tracking-tight">Tambah Foto Galeri</h3>
+      <p class="text-sm text-gray-500 mt-1">Pilih foto berkualitas tinggi untuk tampilan dashboard.</p>
+    </div>
+    
+    <div class="flex flex-col gap-4">
+      <div>
+        <label>Label Foto</label>
+        <input id="galleryLabel" placeholder="Contoh: Foto Latihan Bersama">
+      </div>
+      <div class="flex flex-col items-center gap-3">
+        <label class="self-start">File Foto</label>
+        <div id="galleryPhotoPreviewContainer" class="w-full h-48 bg-gray-100 rounded-2xl flex items-center justify-center overflow-hidden border-2 border-dashed border-gray-200">
+           <img id="galleryPhotoPreview" class="hidden w-full h-full object-cover" alt="Preview foto galeri">
+           <svg id="galleryPhotoPlaceholder" class="w-10 h-10 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 002 2v12a2 2 0 002 2z"></path></svg>
+        </div>
+        <button onclick="document.getElementById('galleryPhotoInput').click()" class="text-xs font-bold text-blue-600 hover:text-blue-800">
+          Pilih Gambar / Kamera
+        </button>
+        <input type="file" id="galleryPhotoInput" accept="image/*" class="hidden" onchange="handleGalleryPhoto(this)">
+      </div>
+    </div>
+
+    <div class="flex gap-3 mt-4">
+      <button onclick="closeAddGalleryModal()" class="flex-1 px-6 py-4 rounded-2xl font-bold text-gray-400 hover:bg-gray-50 transition-all text-sm">Batal</button>
+      <button id="btnSaveGallery" onclick="saveGalleryItem()" class="flex-[2] bg-black text-white font-bold py-4 rounded-2xl shadow-xl hover:bg-gray-800 transition-all">
+        SIMPAN KE GALERI
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL NOTIFIKASI INTERAKTIF (Ganti Alert) -->
+<div id="notificationModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[3000] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-8 flex flex-col items-center text-center gap-4 animate-[popIn_0.3s_cubic-bezier(0.34,1.56,0.64,1)]">
+    <div id="notifIconContainer" class="h-20 w-20 rounded-full flex items-center justify-center mb-2">
+      <!-- Icon dynamically inserted here -->
+    </div>
+    <h3 id="notifTitle" class="text-xl font-black text-gray-900 tracking-tight"></h3>
+    <p id="notifMessage" class="text-gray-500 text-sm leading-relaxed"></p>
+    <div id="progressWrapper" class="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden mt-2 hidden">
+      <div id="notifProgress" class="bg-black h-full w-full"></div>
+    </div>
+    <button onclick="closeNotification()" class="w-full mt-2 bg-black text-white font-bold py-4 rounded-2xl hover:bg-gray-800 transition-all">
+      OKE
+    </button>
+  </div>
+</div>
+
+<!-- MODAL EDIT TRANSAKSI INTERAKTIF (Ganti Prompt) -->
+<div id="editModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[2500] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-8 flex flex-col gap-6 animate-[popIn_0.3s_cubic-bezier(0.34,1.56,0.64,1)]">
+    <div class="border-b pb-4">
+      <h3 class="text-xl font-black text-gray-900 tracking-tight">Edit Transaksi</h3>
+      <p id="editModalNota" class="text-xs text-blue-600 font-bold mt-1"></p>
+    </div>
+    <div class="space-y-4">
+      <div>
+        <label>Jumlah Baru (Qty)</label>
+        <input type="number" id="editQty" class="font-bold text-lg">
+      </div>
+      <div>
+        <label>Harga Baru (Rp)</label>
+        <input type="number" id="editHarga" class="font-bold text-lg">
+      </div>
+    </div>
+    <div class="flex gap-3 pt-2">
+      <button onclick="closeEditModal()" class="flex-1 py-4 rounded-2xl font-bold text-gray-400 hover:bg-gray-50 transition-all">Batal</button>
+      <button id="btnSaveEdit" class="flex-[2] bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all">
+        SIMPAN PERUBAHAN
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL EDIT LOG STOK -->
+<div id="editStokModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[2500] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg p-8 flex flex-col gap-6 animate-[popIn_0.3s_cubic-bezier(0.34,1.56,0.64,1)]">
+    <div class="border-b pb-4">
+      <h3 class="text-xl font-black text-gray-900 tracking-tight">Koreksi Mutasi Stok</h3>
+      <p id="editStokProdukLabel" class="text-xs text-blue-600 font-bold mt-1 uppercase tracking-widest"></p>
+    </div>
+
+    <!-- Preview Rincian ala PO -->
+    <div class="bg-gray-50 rounded-2xl p-5 border border-gray-100">
+      <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Preview Rincian Item</p>
+      <table class="w-full text-xs">
+        <thead>
+          <tr class="text-left border-b border-gray-200">
+            <th class="pb-2">Produk</th>
+            <th class="pb-2 text-center">Qty</th>
+            <th class="pb-2 text-right">Estimasi Nilai</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td id="previewStokNama" class="py-3 font-bold text-gray-800"></td>
+            <td id="previewStokQty" class="py-3 text-center font-black text-blue-600"></td>
+            <td id="previewStokSubtotal" class="py-3 text-right font-black text-gray-900"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <input type="hidden" id="editStokRowIndex">
+      <div>
+        <label>Edit Qty Mutasi</label>
+        <input type="number" id="editStokQty" oninput="updateStokPreview()" class="font-bold">
+      </div>
+      <div>
+        <label>Edit Keterangan</label>
+        <input type="text" id="editStokKet" class="font-bold">
+      </div>
+    </div>
+    <p class="text-[9px] text-gray-400 italic mt-2 text-center">*Perubahan ini akan langsung mempengaruhi saldo stok akhir produk terkait.</p>
+    <div class="flex gap-3 pt-2">
+      <button onclick="closeEditStokModal()" class="flex-1 py-4 rounded-2xl font-bold text-gray-400 hover:bg-gray-50 transition-all">Batal</button>
+      <button id="btnSaveStokEdit" onclick="saveStokLogEdit()" class="flex-[2] bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all">
+        SIMPAN PERUBAHAN
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL KONFIRMASI (Yes/No) -->
+<div id="confirmModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[3000] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-8 flex flex-col items-center text-center gap-4 animate-[popIn_0.3s_cubic-bezier(0.34,1.56,0.64,1)]">
+    <div class="h-20 w-20 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mb-2">
+      <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+      </svg>
+    </div>
+    <h3 id="confirmTitle" class="text-xl font-black text-gray-900 tracking-tight"></h3>
+    <p id="confirmMessage" class="text-gray-500 text-sm leading-relaxed"></p>
+    <div class="flex gap-3 w-full mt-4">
+      <button onclick="closeConfirm()" class="flex-1 py-4 rounded-2xl font-bold text-gray-400 hover:bg-gray-50 transition-all">Batal</button>
+      <button id="btnConfirmAction" class="flex-[2] bg-black text-white font-bold py-4 rounded-2xl hover:bg-gray-800 transition-all shadow-xl shadow-black/20">
+        YA, LANJUTKAN
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL REGISTRASI USER BARU -->
+<div id="registerModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[4000] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-10 flex flex-col gap-6 animate-[popIn_0.3s_cubic-bezier(0.34,1.56,0.64,1)]">
+    <div class="border-b pb-4">
+      <h3 class="text-2xl font-black text-gray-900 tracking-tight">Daftar Akun</h3>
+      <p class="text-sm text-gray-500 mt-1">Lengkapi data untuk membuat akun kasir baru.</p>
+    </div>
+    
+    <div class="space-y-4">
+      <div>
+        <label>Nama Lengkap</label>
+        <input type="text" id="reg-fullname" placeholder="Masukkan nama lengkap...">
+      </div>
+      <div>
+        <label>Username</label>
+        <input type="text" id="reg-user" placeholder="Buat username unik...">
+      </div>
+      <div>
+        <label>Password</label>
+        <input type="password" id="reg-pass" placeholder="••••••••">
+      </div>
+    </div>
+
+    <div class="flex gap-3 mt-4">
+      <button onclick="closeRegisterModal()" class="flex-1 px-6 py-4 rounded-2xl font-bold text-gray-400 hover:bg-gray-50 transition-all text-sm">Batal</button>
+      <button id="btn-submit-reg" onclick="handleRegisterAccount()" class="flex-[2] bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-xl shadow-blue-200 hover:bg-blue-700 transition-all">
+        DAFTAR SEKARANG
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL PRODUK (ADD/EDIT) -->
+<div id="produkModal" class="fixed inset-0 bg-black/60 flex items-center justify-center hidden z-[2000] p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-10 flex flex-col gap-6 animate-[fadeIn_0.2s_ease-out]">
+    <div class="border-b pb-4">
+      <h3 id="produkModalTitle" class="text-2xl font-black text-gray-900 tracking-tight">Tambah Produk</h3>
+      <p class="text-sm text-gray-500 mt-1">Kelola informasi katalog produk Anda.</p>
+    </div>
+    
+    <input type="hidden" id="prodOldName">
+    <div class="flex flex-col gap-4">
+      <div>
+        <label>Nama Produk</label>
+        <input id="prodName" placeholder="Contoh: SIN Mind">
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label>Harga Jual (Rp)</label>
+          <input type="number" id="prodHarga" placeholder="0">
+        </div>
+        <div>
+          <label>Poin per Qty</label>
+          <input type="number" id="prodPoin" placeholder="0">
+        </div>
+      </div>
+      <div>
+        <label>Stok Minimal (Warning)</label>
+        <input type="number" id="prodMinStok" placeholder="Misal: 10">
+      </div>
+      <div id="prodStokAwalContainer">
+        <label>Stok Awal</label>
+        <input type="number" id="prodStokAwal" placeholder="0">
+      </div>
+    </div>
+
+    <div class="flex gap-3 mt-4">
+      <button onclick="closeProdukModal()" class="flex-1 px-6 py-4 rounded-2xl font-bold text-gray-400 hover:bg-gray-50 transition-all text-sm">Batal</button>
+      <button id="btnSaveProduk" onclick="saveProduk()" class="flex-[2] bg-black text-white font-bold py-4 rounded-2xl shadow-xl shadow-black/20 hover:bg-gray-800 transition-all">
+        Simpan Produk
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<?!= include('frontend-js'); ?>
+<?!= include('process-js'); ?>
+
+<script>
+  // Global JavaScript Error Catcher
+  window.onerror = function(message, source, lineno, colno, error) {
+    console.error("Global JS Error:", message, "at", source, lineno + ":" + colno);
+    showNotification("System Error", "Terjadi kesalahan internal. Halaman mungkin perlu direfresh.", "error");
+    return false;
+  };
+</script>
+
+<script>
+  // Jalankan bootstrapApp setelah semua file include selesai dimuat
+  window.addEventListener('load', function() {
+    if (typeof bootstrapApp === 'function') {
+      bootstrapApp();
+    } else {
+      console.error("bootstrapApp belum terdefinisi.");
+    }
+  });
+</script>
+
+<script>
+  /**
+   * UI Helper Functions
+   * Didefinisikan di sini untuk memastikan ketersediaan global di seluruh aplikasi.
+   */
+  function closeNotification() { 
+    document.getElementById('notificationModal').classList.add('hidden'); 
+  }
+
+  function closeConfirm() { 
+    document.getElementById('confirmModal').classList.add('hidden'); 
+  }
+
+  function showConfirm(title, message, onConfirm) {
+    document.getElementById('confirmTitle').innerText = title;
+    document.getElementById('confirmMessage').innerText = message;
+    document.getElementById('confirmModal').classList.remove('hidden');
+    
+    // Hubungkan aksi konfirmasi ke callback yang diberikan
+    document.getElementById('btnConfirmAction').onclick = function() {
+      closeConfirm();
+      if (typeof onConfirm === 'function') onConfirm();
+    };
+  }
+
+  function closeDirectPaymentModal() {
+    document.getElementById('directPaymentModal').classList.add('hidden');
+  }
+</script>
+</body>
+</html>

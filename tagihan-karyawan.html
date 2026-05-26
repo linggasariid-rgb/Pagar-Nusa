@@ -1,0 +1,46 @@
+<div id="tagihanPage" class="page-section hidden space-y-6">
+  <div class="card md:flex-row items-end justify-between gap-6 p-6 md:p-8">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1">
+      <div>
+        <label>Mulai Tanggal</label>
+        <input type="date" id="filterTagihanStart" onchange="loadTagihan()">
+      </div>
+      <div>
+        <label>Sampai Tanggal</label>
+        <input type="date" id="filterTagihanEnd" onchange="loadTagihan()">
+      </div>
+      <div>
+      <label>Filter Nama Customer</label>
+      <div class="flex gap-2">
+        <input type="text" id="searchTagihan" oninput="renderTagihanTable()" placeholder="Ketik nama..." class="w-full">
+        <button onclick="clearTagihanFilter()" class="bg-blue-600 text-white px-4 rounded-xl text-[10px] font-bold shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all">CARI</button>
+      </div>
+      </div>
+    </div>
+    <div class="bg-red-600 px-10 py-5 rounded-[2rem] text-right min-w-[250px] shadow-xl shadow-red-200">
+      <p class="text-[10px] font-bold text-red-100 uppercase tracking-widest">Total Piutang Terfilter</p>
+      <p id="tagihanTotalDisplay" class="text-3xl font-black text-white tracking-tighter">Rp 0</p>
+    </div>
+  </div>
+
+  <div class="card overflow-x-auto lg:!overflow-visible p-0 border-none shadow-xl">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50 border-b border-gray-100 sticky top-16 lg:top-0 z-10 shadow-sm">
+          <tr class="text-gray-400 uppercase text-[10px] tracking-widest">
+            <th class="text-left py-5 px-8">Tanggal</th>
+            <th class="text-left py-5 px-4">Nama & Rincian</th>
+            <th class="text-right py-5 px-4">Total</th>
+            <th class="text-center py-5 px-8">Opsi</th>
+          </tr>
+        </thead>
+        <tbody id="tagihanTableBody" class="divide-y divide-gray-50"></tbody>
+      </table>
+    </div>
+    <div id="tagihanPagination" class="p-6 border-t border-gray-50 flex justify-center gap-2 bg-white"></div>
+    <div id="tagihanEmptyState" class="hidden flex flex-col items-center justify-center py-24 text-gray-300 gap-4">
+      <svg class="w-16 h-16 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012-2"/></svg>
+      <p class="italic font-medium">Tidak ada piutang yang ditemukan.</p>
+    </div>
+  </div>
+</div>

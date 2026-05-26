@@ -1,0 +1,123 @@
+<div class="space-y-6">
+  <!-- DASHBOARD RINGKASAN STOK -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <div class="card !bg-black text-white border-none !p-4 cursor-pointer hover:scale-105 active:scale-95 transition-all" onclick="showStokDetails('all')">
+      <p class="text-[10px] font-bold uppercase opacity-70 tracking-widest text-blue-400">Total Produk</p>
+      <h2 id="stokStatTotal" class="text-2xl font-black mt-1 tracking-tighter">0</h2>
+    </div>
+    <div class="card !bg-amber-500 text-white border-none !p-4 cursor-pointer hover:scale-105 active:scale-95 transition-all" onclick="showStokDetails('low')">
+      <p class="text-[10px] font-bold uppercase opacity-90 tracking-widest">Stok Menipis</p>
+      <h2 id="stokStatLow" class="text-2xl font-black mt-1 tracking-tighter">0</h2>
+    </div>
+    <div class="card !bg-red-600 text-white border-none !p-4 cursor-pointer hover:scale-105 active:scale-95 transition-all" onclick="showStokDetails('empty')">
+      <p class="text-[10px] font-bold uppercase opacity-90 tracking-widest">Barang Habis</p>
+      <h2 id="stokStatEmpty" class="text-2xl font-black mt-1 tracking-tighter">0</h2>
+    </div>
+    <div class="card !bg-blue-600 text-white border-none !p-4 cursor-pointer hover:scale-105 active:scale-95 transition-all" onclick="showStokDetails('fast')">
+      <p class="text-[10px] font-bold uppercase opacity-90 tracking-widest">Paling Cepat Keluar</p>
+      <h2 id="stokStatFastMoving" class="text-sm font-black mt-1 truncate">-</h2>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- TABEL PERINGATAN (ALERT) -->
+    <div class="card !p-0 overflow-hidden border-none shadow-xl">
+      <div class="px-5 py-4 border-b border-gray-50 bg-white">
+        <h3 class="text-xs font-black text-gray-800 uppercase tracking-widest flex items-center gap-2">
+          <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+          Perhatian Stok (Kritis)
+        </h3>
+      </div>
+      <div class="overflow-x-auto lg:overflow-visible bg-white">
+        <table class="w-full text-xs">
+          <thead class="bg-gray-50 text-gray-400 uppercase text-[9px] font-bold tracking-widest sticky top-16 lg:top-0 z-10 shadow-sm">
+            <tr>
+              <th class="py-3 px-5 text-left">Produk</th>
+              <th class="py-3 px-4 text-center">Sisa</th>
+              <th class="py-3 px-5 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="stokAlertTableBody" class="divide-y divide-gray-50"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- AKTIVITAS STOK TERBARU -->
+    <div class="card !p-0 overflow-hidden border-none shadow-xl">
+      <div class="px-5 py-4 border-b border-gray-50 bg-white">
+        <h3 class="text-xs font-black text-gray-800 uppercase tracking-widest flex items-center gap-2">
+          <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          Ringkasan & Performa Stok
+        </h3>
+      </div>
+      <div class="p-6 bg-white min-h-[150px] space-y-5">
+        <!-- Summary Volume -->
+        <div class="grid grid-cols-2 gap-4">
+          <div class="bg-green-50 p-4 rounded-2xl border border-green-100">
+            <p class="text-[9px] font-bold text-green-600 uppercase tracking-widest">Total Masuk</p>
+            <p id="stokSumIn" class="text-xl font-black text-green-700 mt-1">0 Bks</p>
+          </div>
+          <div class="bg-red-50 p-4 rounded-2xl border border-red-100">
+            <p class="text-[9px] font-bold text-red-600 uppercase tracking-widest">Total Keluar</p>
+            <p id="stokSumOut" class="text-xl font-black text-red-700 mt-1">0 Bks</p>
+          </div>
+        </div>
+        <!-- Comparison Info -->
+        <div class="space-y-3 pt-2">
+          <div class="flex justify-between items-center text-[11px]">
+            <span class="text-gray-500 font-bold uppercase tracking-tight">Vs Tgl Sama Bln Lalu</span>
+            <span id="stokVsPrevDay" class="font-black text-gray-800">-</span>
+          </div>
+          <div class="flex justify-between items-center text-[11px]">
+            <span class="text-gray-500 font-bold uppercase tracking-tight">Growth Penjualan (MTD)</span>
+            <span id="stokGrowthMtd" class="px-2 py-0.5 rounded-lg font-black text-[10px]">-</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KARTU ESTIMASI BELANJA (PREPARED - INACTIVE) -->
+    <div id="estBelanjaCard" class="card !p-0 overflow-hidden border-none shadow-xl hidden">
+      <div class="px-5 py-4 border-b border-gray-50 bg-white flex justify-between items-center">
+        <h3 class="text-xs font-black text-gray-800 uppercase tracking-widest flex items-center gap-2">
+          <svg class="w-4 h-4 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          Estimasi Belanja Supplier
+        </h3>
+      </div>
+      <div class="p-6 bg-white">
+        <p class="text-xs text-gray-400 italic">Fitur ini sedang dalam tahap persiapan.</p>
+      </div>
+    </div>
+
+    <!-- FORM UPDATE CEPAT -->
+    <div class="card p-6">
+      <h3 class="text-xs font-black text-gray-800 uppercase tracking-widest mb-4">⚡ Update Stok Cepat</h3>
+      <div class="grid grid-cols-2 gap-4">
+        <div class="col-span-2">
+          <label>Pilih Produk</label>
+          <select id="stokProduk" onchange="document.getElementById('stokQty').focus()"></select>
+        </div>
+        <div>
+          <label>Tipe Gerakan</label>
+          <select id="stokTipe">
+            <option value="Masuk">Masuk (+)</option>
+            <option value="Keluar">Keluar (-)</option>
+            <option value="Opname">Opname (=)</option>
+          </select>
+        </div>
+      <div>
+        <label>Jumlah (Qty)</label>
+        <input type="number" id="stokQty" placeholder="0">
+      </div>
+      <div class="col-span-2">
+        <label>Keterangan</label>
+        <input type="text" id="stokKet" placeholder="Alasan update (contoh: Kulakan)...">
+      </div>
+    </div>
+    <button onclick="saveStock()" class="w-full bg-black text-white font-bold py-4 rounded-2xl shadow-xl hover:bg-gray-800 transition-all mt-4">
+      UPDATE STOK
+    </button>
+  </div>
+  <p id="stokStatInToday" class="hidden">0</p> <!-- Hidden helper for JS logic if needed -->
+</div>
+</div>
