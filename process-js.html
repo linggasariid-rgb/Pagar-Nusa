@@ -6,10 +6,10 @@ function handleCustomerInput() {
 
   var searchVal = val.toLowerCase().trim();
   
-  var match = null;
-  for(var i=0; i<masterCustomerData.length; i++) {
-    if(masterCustomerData[i].nama.toLowerCase().trim() === searchVal) { match = masterCustomerData[i]; break; }
-  }
+  // Optimasi: Menggunakan find() agar kode lebih bersih dan pencarian lebih efisien
+  var match = masterCustomerData.find(function(c) { 
+    return (c.nama || "").toLowerCase().trim() === searchVal; 
+  });
 
   var jenisSelect = document.getElementById('jenis');
   var badge = document.getElementById('mainCustBadge');
@@ -109,11 +109,13 @@ function handleCustomerChange() {
   setTimeout(function() {
     var currentVal = document.getElementById('customer').value.trim();
     var searchMatch = currentVal.toLowerCase().trim();
-    var match = null;
-    for(var i=0; i<masterCustomerData.length; i++) {
-      if(masterCustomerData[i].nama.toLowerCase().trim() === searchMatch) { match = masterCustomerData[i]; break; }
-    }
+    
+    var match = masterCustomerData.find(function(c) { 
+      return (c.nama || "").toLowerCase().trim() === searchMatch; 
+    });
+
     if (!match && currentVal !== "") {
+      // Pemicu otomatis registrasi jika nama tidak ada di database
       document.getElementById('modalCustName').value = currentVal;
       document.getElementById('newCustomerModal').classList.remove('hidden');
     }
@@ -180,11 +182,10 @@ function simpan() {
   var jenis = document.getElementById('jenis').value;
   if (keranjang.length === 0 || !cNama || !jenis) return showNotification("Data Belum Lengkap", "Pastikan customer dipilih dan keranjang tidak kosong.", "info");
   
-  var searchSimpan = cNama.toLowerCase().trim();
-  var match = null;
-  for(var i=0; i<masterCustomerData.length; i++){
-    if(masterCustomerData[i].nama.toLowerCase().trim() === searchSimpan) { match = masterCustomerData[i]; break; }
-  }
+  var match = masterCustomerData.find(function(c) { 
+    return (c.nama || "").toLowerCase().trim() === cNama.toLowerCase().trim(); 
+  });
+
   if (!match) return showNotification("Customer Tidak Valid", "Silahkan pilih customer dari daftar atau daftarkan baru.", "error");
 
   var currentUser = sessionStorage.getItem('sin_user') || 'Unknown';
@@ -334,13 +335,19 @@ function executeSimpan(nominalBayar) {
         bayar: savedMethod,
         status: (nominalBayar < totalCart ? 'Belum Lunas' : 'Lunas'),
         sisa: sisaVal,
-        poin: 0
+        poin: (function() {
+          var pData = produkData.find(function(x) { return x.nama === it.nama; });
+          return pData ? (Number(it.qty) * pData.poinPerBox) : 0;
+        })()
       };
     });
     
     // Tambahkan ke daftar global agar bisa difilter oleh viewInvoice
     listRekap = tempItems.concat(listRekap);
     listDetail = tempItems.concat(listDetail);
+
+    // FIX: Segera jalankan renderActivePage agar tabel Rekap/Detail update secara instan di layar
+    if (typeof renderActivePage === 'function') renderActivePage();
 
     // Otomatis tampilkan Digital Receipt jika metode Cash atau Transfer
     if (savedMethod === 'Cash' || savedMethod === 'Transfer') {
@@ -370,7 +377,18 @@ function registerCustomer() {
   google.script.run
     .withSuccessHandler(function(res) {
       showNotification("Customer Terdaftar", res.message, "success");
-      loadMasterCustomers();
+      
+      // Optimasi: Suntik data ke cache lokal agar bisa langsung dipilih tanpa reload
+      masterCustomerData.push({ 
+        nama: nama, 
+        'Type Customer': jenis, 
+        Kontak: kontak, 
+        Photo: currentPhoto, 
+        Status: 'aktif', 
+        TotalPoin: 0 
+      });
+
+      loadMasterCustomers(); // Tetap jalankan sync background
       selectCustomer(nama); // Otomatis pilih customer yang baru didaftarkan
       closeModal(); // Gunakan fungsi pembersih terpusat
       btn.disabled = false;

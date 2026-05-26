@@ -77,7 +77,11 @@ function setCache(key, value, expire) {
 function clearAppCache() {
   try {
     const cache = CacheService.getScriptCache();
-    const keys = ['dashboard', 'produk', 'customer', 'rekap', 'tagihan', 'settings'];
+    // Tambahkan semua modul ke daftar pembersihan cache
+    const keys = [
+      'dashboard', 'produk', 'customer', 'rekap', 'tagihan', 'settings', 
+      'detail', 'loyalty', 'stokLogs', 'logLoyalty', 'logPembayaran', 'pengeluaran', 'tukarCash'
+    ];
     cache.removeAll(keys);
     return true;
   } catch(err) { return false; }
@@ -108,11 +112,7 @@ function getAppData(params) {
         const m = args.module;
         const res = {};
         if (m === 'initial') {
-          res.dashboard = getDashboardData();
-          res.produk = getProduk();
-          res.customer = getMasterCustomers();
-          res.settings = getSettingsData();
-          res.galery = getGaleryData();
+          return getInitialAppData(args.start, args.end);
         } else if (m === 'dashboard') {
           res.dashboard = getDashboardData();
           res.galery = getGaleryData();
@@ -345,26 +345,9 @@ function getMasterCustomers() {
   const lastRow = sh.getLastRow();
   if (lastRow < 2) return [];
   
-  const maxCol = Math.max(8, sh.getLastColumn()); // Diperbarui untuk mengakomodasi kolom Total Piutang
+  const maxCol = Math.max(7, sh.getLastColumn()); // Diperbarui untuk mengakomodasi kolom Total Poin (G)
   const data = sh.getRange(2, 1, lastRow - 1, maxCol).getValues();
 
-  // --- Start: Calculate Total Piutang ---
-  const shPenjualan = getSheet('Penjualan');
-  const penjualanData = shPenjualan.getDataRange().getValues();
-  penjualanData.shift(); // Remove header
-
-  const piutangMap = {};
-  penjualanData.forEach(r => {
-    const customerName = String(r[3]).trim(); // Customer name is in Column D (index 3)
-    const status = String(r[9]).trim(); // Status is in Column J (index 9)
-    const sisaHutang = getSisaHutangValue(r); // Sisa Hutang is in Column L (index 11)
-
-    if (status === 'Belum Lunas' && sisaHutang > 0) {
-      piutangMap[customerName] = (piutangMap[customerName] || 0) + sisaHutang;
-    }
-  });
-  // --- End: Calculate Total Piutang ---
-  
   const result = data.map(r => ({
     id: (r[0] && String(r[0]).trim() !== "") ? String(r[0]).trim() : (r[1] ? "ID-" + String(r[1]).trim().substring(0,3).toUpperCase() : "UID"),
     nama: r[1] ? String(r[1]).trim() : (r[0] ? String(r[0]).trim() : "Tanpa Nama"),
@@ -372,8 +355,7 @@ function getMasterCustomers() {
     Kontak: r[3],
     Photo: r[4],
     Status: r[5] || "aktif",
-    TotalPoin: Number(r[6]) || 0,
-    TotalPiutang: piutangMap[String(r[1]).trim()] || 0 // Menambahkan TotalPiutang dari perhitungan
+    TotalPoin: Number(r[6]) || 0
   }));
 
   setCache('customer', result, APP_CONFIG.CACHE_EXPIRE_LONG);
@@ -432,16 +414,15 @@ function saveNewCustomer(nama, jenis, kontak, photo) {
   }
   const newId = "PN-" + String(lastIdNum + 1).padStart(4, '0');
   
-  // Struktur baru: ID, Nama, Jenis, Kontak, Photo, Status, Total Poin, Total Piutang
+  // Struktur baru: ID, Nama, Jenis, Kontak, Photo, Status, Total Poin
   sh.appendRow([
     newId, 
     nama.trim(), 
     jenis, 
     "'" + kontak.trim(), 
     photo, 
-    "aktif",
-    0,
-    0 // Inisialisasi Total Piutang ke 0
+    "aktif", // Status default
+    0 // Inisialisasi Total Poin ke 0
   ]);
   return { success: true, message: "Customer " + nama.trim() + " berhasil didaftarkan!" };
 }
@@ -491,17 +472,17 @@ function simpanPenjualan(data) {
   });
   
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, 13).setValues(rows); // Mengatur 13 kolom
+  SpreadsheetApp.flush(); // Paksa Google mencatat baris baru ke memori permanen sebelum fungsi selesai
 
   // UPDATE SNAPSHOT POIN CUSTOMER
   try {
     const prodList = getProduk();
     let totalPoinTransaksi = 0;
     data.items.forEach(it => {
-      // Poin hanya diberikan jika membeli satuan 'Box'
-      if (it.satuan === 'Box') {
+      // Poin diberikan berdasarkan produk, terlepas dari satuan yang tercatat di transaksi
+      // Asumsi poinPerBox sudah disesuaikan dengan satuan utama produk di master data
         const p = prodList.find(x => x.nama === it.nama);
         if (p) totalPoinTransaksi += (Number(it.qty) * p.poinPerBox);
-      }
     });
     
     if (totalPoinTransaksi > 0) {
@@ -1269,16 +1250,15 @@ function updateStatusBayar(nama, nominalBayar, metode, activeUser) {
 }
 
 function getRekapData() {
+  SpreadsheetApp.flush(); // Pastikan semua penulisan data sebelumnya sudah selesai diproses
   const sh = getSheet('Penjualan');
-  const lastRow = sh.getLastRow();
-  if (lastRow < 2) return [];
+  const allData = sh.getDataRange().getValues();
+  if (allData.length < 2) return [];
   
-  // Mengambil 500 transaksi terakhir untuk menjaga performa
-  const startRow = Math.max(2, lastRow - 499);
-  const numRows = lastRow - startRow + 1;
-  const data = sh.getRange(startRow, 1, numRows, 12).getValues();
+  // Ambil data tanpa header dan batasi 500 baris terakhir
+  const data = allData.slice(1).slice(-500);
   
-  return data.map(r => {
+  return data.map((r, i) => {
     return {
       tanggal: r[0] instanceof Date ? Utilities.formatDate(r[0], "GMT+7", "dd/MM/yyyy HH:mm") : r[0],
       nota: r[1], jenis: r[2], nama: r[3], produk: r[4], 
@@ -1289,40 +1269,36 @@ function getRekapData() {
 }
 
 function getDetailPenjualanData(startDateStr, endDateStr) {
+  SpreadsheetApp.flush();
   const sh = getSheet('Penjualan');
-  const lastRow = sh.getLastRow();
-  if (lastRow < 2) return [];
+  const allData = sh.getDataRange().getValues();
+  if (allData.length < 2) return [];
 
-  // Optimization: Only fetch full range if filters are active.
-  // Default to last 500 rows to prevent payload overflow / "mt" errors.
-  let startRow = 2;
-  let numRows = lastRow - 1;
-
-  if (!startDateStr && !endDateStr) {
-    startRow = Math.max(2, lastRow - 499);
-    numRows = lastRow - startRow + 1;
-  }
-
-  const data = sh.getRange(startRow, 1, numRows, 12).getValues();
-
-  const shP = getSheet('Data-Produk');
   const poinMap = getPoinMap();
   
-  const startDate = startDateStr ? new Date(startDateStr) : null;
-  const endDate = endDateStr ? new Date(endDateStr) : null;
+  const startDate = (startDateStr && startDateStr !== "") ? new Date(startDateStr) : null;
+  const endDate = (endDateStr && endDateStr !== "") ? new Date(endDateStr) : null;
   if (endDate) endDate.setHours(23, 59, 59, 999);
 
-  // Optimasi: Mapping index sebelum filtering agar performa O(N)
+  // Ambil data (tanpa header)
+  let data = allData.slice(1);
+  
+  // Jika tidak ada filter tanggal, batasi 500 baris terakhir agar aplikasi tetap ringan
+  if (!startDate && !endDate) {
+    data = data.slice(-500);
+  }
+
   return data
-    .map((r, i) => ({ row: r, idx: i + 2 }))
-    .filter(item => {
-      const rowDate = new Date(item.row[0]);
-      if (startDate && rowDate < startDate) return false;
-      if (endDate && rowDate > endDate) return false;
+    .filter(r => {
+      if (!r[0]) return false;
+      const rowDate = r[0] instanceof Date ? r[0] : safeParseDate(r[0]);
+      if (isNaN(rowDate.getTime())) return false;
+
+      if (startDate && !isNaN(startDate.getTime()) && rowDate < startDate) return false;
+      if (endDate && !isNaN(endDate.getTime()) && rowDate > endDate) return false;
       return true;
     })
-    .map((item) => {
-      const r = item.row;
+    .map((r, i) => {
       const poinPerItem = poinMap[String(r[4]).trim().toLowerCase()] || 0;
       const totalPoin = (Number(r[5]) || 0) * poinPerItem;
       return {
@@ -1330,7 +1306,7 @@ function getDetailPenjualanData(startDateStr, endDateStr) {
         nota: r[1], jenis: r[2], nama: r[3], produk: r[4], 
         qty: r[5], harga: r[6], total: r[7], bayar: r[8], status: r[9],
         sisa: getSisaHutangValue(r),
-        rowIndex: item.idx,
+        rowIndex: i + 2,
         poin: totalPoin
       };
   }).reverse();

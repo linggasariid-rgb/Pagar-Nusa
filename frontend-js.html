@@ -321,13 +321,33 @@ function refreshAppData(force, moduleName, callback) {
     .withSuccessHandler(function(data) {
       if (!data) return;
       
-      // Tandai modul sebagai sudah dimuat
-      if (moduleName === 'initial') loadedModules = { dashboard:true, customer:true, produk:true, settings:true, galery:true };
-      else loadedModules[moduleName] = true;
+      // Tandai SEMUA modul sebagai sudah dimuat jika memanggil 'initial'
+      if (moduleName === 'initial') {
+        var modules = ['dashboard', 'rekap', 'detail', 'tagihan', 'produk', 'customer', 'stokLogs', 'logLoyalty', 'logPembayaran', 'settings', 'galery', 'loyalty', 'pengeluaran', 'tukarCash'];
+        modules.forEach(function(m) { loadedModules[m] = true; });
+      } else {
+        loadedModules[moduleName] = true;
+      }
 
       if (data.dashboard) dashboardDataRaw = data.dashboard;
-      if (data.rekap) listRekap = ensureArray(data.rekap);
-      if (data.detail) listDetail = ensureArray(data.detail);
+      
+      // Gabungkan data Rekap (Deduplikasi berdasarkan No. Nota)
+      if (data.rekap) {
+        var newRekap = ensureArray(data.rekap);
+        // Jika data dari server jumlahnya lebih banyak atau sama, baru kita update total.
+        // Ini mencegah data hilang jika respon server masih "stale" (ketinggalan 1 transaksi)
+        if (newRekap.length >= listRekap.length) {
+          listRekap = newRekap;
+        }
+      }
+
+      if (data.detail) {
+        var newDetail = ensureArray(data.detail);
+        if (newDetail.length >= listDetail.length) {
+          listDetail = newDetail;
+        }
+      }
+
       console.log("refreshAppData: Received tagihan data:", data.tagihan ? data.tagihan.length : "undefined");
       if (data.tagihan) listTagihan = ensureArray(data.tagihan);
       console.log("Tagihan Data Loaded:", (listTagihan ? listTagihan.length : 0));
@@ -1397,6 +1417,9 @@ function renderRekapTable() {
   tbody.innerHTML = '';
   var filtered = listRekap.filter(function(r) { 
     return r.nota.toLowerCase().indexOf(search) !== -1 || r.nama.toLowerCase().indexOf(search) !== -1;
+    var notaStr = String(r.nota || "").toLowerCase();
+    var namaStr = String(r.nama || "").toLowerCase();
+    return notaStr.indexOf(search) !== -1 || namaStr.indexOf(search) !== -1;
   });
 
   // Pagination Logic
@@ -1457,17 +1480,13 @@ function renderTagihanTable() {
   if (!tbody || !searchInput) return;
   
   console.log("renderTagihanTable: Starting render for Tagihan. listTagihan length:", listTagihan.length);
-  if (!tbody) { console.error("renderTagihanTable: tbody not found!"); return; }
-  if (!searchInput) { console.error("renderTagihanTable: searchInput not found!"); return; }
-  if (!emptyState) { console.error("renderTagihanTable: emptyState not found!"); return; }
-  if (!pagContainer) { console.error("renderTagihanTable: pagContainer not found!"); return; }
-
-  console.log("Data Mentah Tagihan:", listTagihan);
-
+  
+  // Optimasi HP: Cek akses sekali saja di luar loop
+  var canAdmin = isElevated();
   var search = (searchInput.value || "").toLowerCase().trim();
   tbody.innerHTML = ''; 
 
-  var filteredTagihan = (listTagihan || []).filter(function(t) { // Pastikan t.nama adalah string
+  var filteredTagihan = (listTagihan || []).filter(function(t) {
     return String(t.nama || "").toLowerCase().includes(search);
   });
 
@@ -1491,13 +1510,13 @@ function renderTagihanTable() {
   } else {
     console.log("renderTagihanTable: Rendering paged tagihan, count:", paged.length);
     if (emptyState) emptyState.classList.add('hidden');
-    var html = paged.map(function(t) {
+    tbody.innerHTML = paged.map(function(t) {
       var rawName = String(t.nama || ""); // Pastikan nama adalah string
       var safeName = rawName.replace(/'/g, "\\'").replace(/"/g, "&quot;"); // Escape ' dan " untuk atribut HTML
       var safeRincian = (t.rincian || []).join(', ').replace(/'/g, "\\'").replace(/"/g, "&quot;");
       var safeKontak = String(t.Kontak || ""); // Kontak bisa kosong, pastikan string
       
-      var payBtn = isElevated() ? 
+      var payBtn = canAdmin ? 
         '<button onclick="openPaymentModal(\'' + safeName + '\', \'' + safeRincian + '\', ' + t.total + ')" class="bg-black text-white text-[10px] font-bold px-4 py-2 rounded-xl" title="Bayar Tagihan">BAYAR</button>' : '';
 
       return '<tr>' +
@@ -1511,8 +1530,6 @@ function renderTagihanTable() {
           '</td>' +
         '</tr>';
     }).join('');
-    
-    tbody.innerHTML = html;
   }
   document.getElementById('tagihanTotalDisplay').innerText = rupiah(totalTerfilter);
 }
@@ -1616,8 +1633,6 @@ function renderCustomerTable() {
           '<td class="py-4 px-8"><img src="' + photoUrl + '" class="w-10 h-10 rounded-xl object-cover border border-gray-100 shadow-sm cursor-pointer" onclick="showPhotoModal(\'' + photoUrl + '\')"></td>' +
           '<td class="py-4 px-4"><p class="font-bold text-gray-800">' + esc(c.nama) + '</p><p class="text-[9px] text-gray-400 uppercase font-bold">' + esc(c['Type Customer']) + ' | ' + esc(c.Kontak || '-') + '</p></td>' +
           '<td class="py-4 px-4 text-center"><span class="px-3 py-1 rounded-full text-[10px] font-bold ' + statusClass + '">' + statusLabel + '</span></td>' +
-          '<td class="py-4 px-4 text-center font-black text-blue-600">' + (c.TotalPoin || 0) + '</td>' +
-          '<td class="py-4 px-4 text-right font-black text-red-600">' + rupiah(c.TotalPiutang || 0) + '</td>' +
           '<td class="py-4 px-8 text-center flex items-center justify-center gap-2">' + actionButtons + '</td>' +
         '</tr>';
     }).join('');
@@ -1656,6 +1671,13 @@ function renderLoyaltyTable() {
   
   if (!tbody || !emptyState || !totalPoinDisp || !searchInput) return;
   
+  // Optimasi HP: Cache role & akses di luar loop
+  var canAdmin = isElevated();
+  var sessionRole = (sessionStorage.getItem('sin_role') || 'kasir').toLowerCase();
+  var canEdit = sessionRole === 'owner' || sessionRole === 'admin' || sessionRole === 'administrator';
+  var canCancel = sessionRole === 'owner' || sessionRole === 'administrator';
+  var search = searchInput.value.toLowerCase();
+  
   // Ambil Nama Bulan dari input periode untuk keterangan klaim
   var displayMonth = "";
   if (periodeInput) {
@@ -1663,7 +1685,6 @@ function renderLoyaltyTable() {
     displayMonth = date.toLocaleDateString('id-ID', { month: 'long' });
   }
 
-  var search = searchInput.value.toLowerCase();
   tbody.innerHTML = '';
   var totalPoinAkumulasi = 0;
   
@@ -1689,8 +1710,8 @@ function renderLoyaltyTable() {
     totalPoinDisp.innerText = "0";
   } else {
     emptyState.classList.add('hidden');
-    for (var i = 0; i < paged.length; i++) {
-      var l = paged[i];
+    
+    tbody.innerHTML = paged.map(function(l) {
       var safeName = String(l.nama || l.Nama || l['Nama Customer'] || "").replace(/'/g, "\\'");
       
       var opening = Number(l.openingBalance || 0);
@@ -1709,11 +1730,7 @@ function renderLoyaltyTable() {
         statusClass = 'bg-green-100 text-green-700'; statusText = 'TERKLAIM SEMUA';
       }
 
-      var role = (sessionStorage.getItem('sin_role') || 'kasir').toLowerCase();
-      var canEdit = role === 'owner' || role === 'admin' || role === 'administrator';
-      var canCancel = role === 'owner' || role === 'administrator';
-
-      var mainBtn = isElevated() ? (ending > 0 ? 
+      var mainBtn = canAdmin ? (ending > 0 ? 
           '<button onclick="openClaimModal(\'' + safeName + '\', ' + ending + ')" class="bg-black text-white text-[10px] font-bold px-4 py-2 rounded-xl hover:bg-gray-800 transition-all">KLAIM</button>' : 
           '<span class="text-[9px] text-gray-300 italic">Selesai</span>') : '<span class="text-[9px] text-gray-400 italic">No Access</span>';
 
@@ -1722,7 +1739,7 @@ function renderLoyaltyTable() {
 
       var claimButton = (editBtn || cancelBtn) ? '<div class="flex items-center justify-center gap-2">' + mainBtn + editBtn + cancelBtn + '</div>' : mainBtn;
 
-      tbody.innerHTML += '<tr>' +
+      return '<tr>' +
         '<td class="py-5 px-8 font-bold text-blue-600 hover:underline cursor-pointer" onclick="showPointDetail(\'' + safeName + '\')">' + esc(l.nama || l.Nama || l['Nama Customer']) + '</td>' +
         '<td class="py-5 px-2 text-center text-gray-500">' + opening + '</td>' +
         '<td class="py-5 px-2 text-center text-blue-600 font-bold">' + earned + '</td>' +
@@ -1732,7 +1749,8 @@ function renderLoyaltyTable() {
         '<td class="py-5 px-4 text-center"><span class="px-3 py-1 rounded-full text-[10px] font-bold ' + statusClass + '">' + statusText + '</span></td>' +
         '<td class="py-5 px-8 text-center">' + claimButton + '</td>' +
       '</tr>';
-    }
+    }).join('');
+    
     if (totalPoinDisp) totalPoinDisp.innerText = totalPoinAkumulasi;
   }
 }

@@ -1,5 +1,5 @@
 <div id="tagihanPage" class="page-section hidden space-y-6">
-  <div class="card md:flex-row items-end justify-between gap-6 p-6 md:p-8">
+  <div class="card md:flex-row items-stretch md:items-end justify-between gap-6 p-6 md:p-8">
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1">
       <div>
         <label>Mulai Tanggal</label>
@@ -17,16 +17,16 @@
       </div>
       </div>
     </div>
-    <div class="bg-red-600 px-10 py-5 rounded-[2rem] text-right min-w-[250px] shadow-xl shadow-red-200">
+    <div class="bg-red-600 px-6 md:px-10 py-5 rounded-[2rem] text-center md:text-right min-w-full md:min-w-[250px] shadow-xl shadow-red-200">
       <p class="text-[10px] font-bold text-red-100 uppercase tracking-widest">Total Piutang Terfilter</p>
       <p id="tagihanTotalDisplay" class="text-3xl font-black text-white tracking-tighter">Rp 0</p>
     </div>
   </div>
 
-  <div class="card overflow-x-auto lg:!overflow-visible p-0 border-none shadow-xl">
-    <div class="overflow-x-auto">
+  <div class="card p-0 border-none shadow-xl overflow-hidden">
+    <div class="overflow-x-auto bg-white rounded-b-3xl">
       <table class="w-full text-sm">
-        <thead class="bg-gray-50 border-b border-gray-100 sticky top-16 lg:top-0 z-10 shadow-sm">
+        <thead class="bg-gray-50 border-b border-gray-100 shadow-sm">
           <tr class="text-gray-400 uppercase text-[10px] tracking-widest">
             <th class="text-left py-5 px-8">Tanggal</th>
             <th class="text-left py-5 px-4">Nama & Rincian</th>
