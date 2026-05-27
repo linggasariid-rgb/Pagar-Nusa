@@ -1722,7 +1722,8 @@ function bulkSaveStockPo(items, admin, noPo, isEdit, originalDate) {
     }
   });
 
-  shP.getRange(1, 1, dataP.length, 7).setValues(dataP);
+  // Perbaikan: Gunakan panjang array kolom (dataP[0].length) agar otomatis 8 kolom sesuai header baru
+  shP.getRange(1, 1, dataP.length, dataP[0].length).setValues(dataP);
   if (logs.length > 0) {
     shL.getRange(shL.getLastRow() + 1, 1, logs.length, 9).setValues(logs);
   }

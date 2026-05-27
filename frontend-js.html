@@ -2502,37 +2502,42 @@ function renderPoProductDropdown() {
  */
 function updatePoHarga() {
   var val = document.getElementById('poProduk').value;
-  if (!val) return;
-
   var priceInput = document.getElementById('poHarga');
-  var p = produkData.find(function(x) { return x.nama === val; });
-
-  // 1. Set harga default dari Master Produk (kecuali untuk KMK)
-  if (p && val !== 'KMK') {
-    priceInput.value = p.harga;
-  } else {
+  
+  if (!val) {
     priceInput.value = '';
+    return;
   }
 
-  // 2. Point 4: Cari histori harga beli terakhir dari server secara asynchronous
-  priceInput.placeholder = "Mencari histori...";
-  
-  google.script.run
-    .withSuccessHandler(function(lastPrice) {
-      if (lastPrice && lastPrice > 0) {
-        priceInput.value = lastPrice;
-        // Beri highlight biru sesaat untuk menandakan ini harga histori
-        priceInput.classList.add('!bg-blue-50');
-        setTimeout(function() { priceInput.classList.remove('!bg-blue-50'); }, 1000);
-      }
-      priceInput.placeholder = "0";
-      document.getElementById('poQty').focus();
-    })
-    .withFailureHandler(function() {
-      priceInput.placeholder = "0";
-      document.getElementById('poQty').focus();
-    })
-    .getAppData({ action: 'getLastPurchasePrice', produkNama: val });
+  var isKMK = val.toUpperCase().indexOf('KMK') !== -1;
+
+  if (isKMK) {
+    // KHUSUS KMK: Cari harga beli terakhir dari riwayat (listStokLogs)
+    var history = ensureArray(listStokLogs).filter(function(l) {
+      return l.produk === val && (l.hargaBeli || 0) > 0;
+    });
+
+    if (history.length > 0) {
+      // Ambil entri terakhir dari riwayat
+      priceInput.value = history[history.length - 1].hargaBeli;
+      priceInput.placeholder = "Harga histori";
+    } else {
+      // Jika tidak ada riwayat, kosongkan untuk input manual
+      priceInput.value = '';
+      priceInput.placeholder = "Input manual (KMK Baru)";
+      priceInput.focus();
+    }
+  } else {
+    // PRODUK REGULER: Ambil langsung dari Master Produk (produkData)
+    var p = produkData.find(function(x) { return x.nama === val; });
+    priceInput.value = p ? (p.hargaBox || p.harga || 0) : 0;
+    priceInput.placeholder = "Harga Master";
+  }
+
+  // Otomatis pindah fokus ke Qty jika harga sudah terisi
+  if (priceInput.value !== '') {
+    document.getElementById('poQty').focus();
+  }
 }
 
 /**
@@ -2543,7 +2548,7 @@ function addPoItem() {
   var qty = Number(document.getElementById('poQty').value);
   var harga = Number(document.getElementById('poHarga').value);
 
-  if (!pNama || qty <= 0) return showNotification("Lengkapi Data", "Pilih produk dan masukkan jumlah yang benar.", "info");
+  if (!pNama || qty <= 0 || harga <= 0) return showNotification("Lengkapi Data", "Pilih produk, masukkan jumlah, dan harga beli yang benar (> 0).", "info");
 
   poItems.push({ nama: pNama, qty: qty, harga: harga });
   renderPoTable();
@@ -2711,6 +2716,14 @@ function exportPo(format) {
 function processPoToStock() {
   if (poItems.length === 0) {
     return showNotification("Data Kosong", "Tambahkan produk ke dalam daftar PO terlebih dahulu.", "info");
+  }
+
+  // Validasi: Pastikan tidak ada item dengan harga beli 0 atau kosong
+  var hasInvalidPrice = poItems.some(function(item) {
+    return !item.harga || Number(item.harga) <= 0;
+  });
+  if (hasInvalidPrice) {
+    return showNotification("Harga Tidak Valid", "Terdapat produk dengan harga beli 0 atau kosong dalam daftar. Silakan periksa kembali sebelum memproses ke stok.", "error");
   }
 
   showConfirm("Proses ke Stok?", "Apakah Anda yakin ingin memasukkan semua item PO ini ke dalam stok gudang?", function() {
