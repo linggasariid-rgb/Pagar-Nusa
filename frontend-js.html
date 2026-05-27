@@ -1059,16 +1059,18 @@ function viewInvoice(nota) {
   };
 
   var sisaCont = document.getElementById('invSisaContainer');
+  // Selalu tampilkan nomor nota di bagian tengah struk agar informasi jelas
+  document.getElementById('invStatusContainer').classList.remove('hidden');
+  document.getElementById('invListLabel').innerText = "NO. INVOICE:";
+  document.getElementById('invNotaList').innerText = nota;
+
   if (sisaHutangNota > 0) {
-    document.getElementById('invStatusContainer').classList.remove('hidden');
-    document.getElementById('invNotaList').innerText = "BELUM LUNAS";
     if (sisaCont) {
       sisaCont.classList.remove('hidden');
       document.getElementById('invSisa').innerText = rupiah(sisaHutangNota);
       document.getElementById('invSisaLabel').innerText = "Sisa Hutang Nota Ini";
     }
   } else {
-    document.getElementById('invStatusContainer').classList.add('hidden');
     if (sisaCont) sisaCont.classList.add('hidden');
   }
 
@@ -1251,6 +1253,9 @@ function printToThermalPrinter(elementId) {
     '.pt-6 { padding-top: 15px !important; }' +
     '.pt-6.text-center { border-top: none !important; }' +
     '.pt-6.text-center p { font-size: 22px !important; }' +
+    '#invSisaContainer { background-color: transparent !important; border: none !important; padding: 0 !important; margin-top: 8px !important; }' +
+    '#invSisaLabel { font-size: 16px !important; color: #000 !important; font-weight: bold !important; text-transform: uppercase !important; }' +
+    '#invSisa { font-size: 24px !important; color: #000 !important; font-weight: 900 !important; }' +
     '@page { margin: 0; size: 58mm auto; }' +
     '.font-black { font-weight: bold; }' +
     '.uppercase { text-transform: uppercase; }' +

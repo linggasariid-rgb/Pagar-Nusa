@@ -474,6 +474,12 @@ function simpanPenjualan(data) {
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, 13).setValues(rows); // Mengatur 13 kolom
   SpreadsheetApp.flush(); // Paksa Google mencatat baris baru ke memori permanen sebelum fungsi selesai
 
+  // Jika ada pembayaran awal (DP) pada transaksi hutang, catat ke Log Pembayaran agar muncul di riwayat
+  if (data.nominalBayar > 0 && totalNota > data.nominalBayar) {
+    const shLogHutang = getSheet('Log-Pembayaran-Hutang');
+    shLogHutang.appendRow([new Date(), data.customerNama, data.nominalBayar, data.pembayaran, data.user]);
+  }
+
   // UPDATE SNAPSHOT POIN CUSTOMER
   try {
     const prodList = getProduk();
@@ -647,6 +653,7 @@ function getDashboardData() {
     const rowMonthStr = Utilities.formatDate(rowDate, "GMT+7", "yyyy-MM");
     const nota = r[1];
     const produk = r[4];
+    const status = r[9];
     const qty = parseFloat(r[5]) || 0;
     const total = parseFloat(r[7]) || 0;
     const sisaHutang = getSisaHutangValue(r);
@@ -658,11 +665,16 @@ function getDashboardData() {
     stats.all.txSet.add(nota);
     stats.all.omzet += total;
     stats.all.produkSales[produk] = (stats.all.produkSales[produk] || 0) + qty;
-    if (method === 'Cash') {
-      stats.all.cash += paidAmount;
-    } else if (method === 'Transfer') {
-      stats.all.transfer += (paidAmount + kembalian);
-      stats.all.cash -= kembalian; // Kembalian diambil dari laci tunai
+    
+    // Hanya hitung uang masuk dari sheet Penjualan jika status LUNAS.
+    // Jika BELUM LUNAS, uang masuk (DP) sekarang diambil dari Log-Pembayaran-Hutang agar sinkron.
+    if (status === 'Lunas') {
+      if (method === 'Cash') {
+        stats.all.cash += paidAmount;
+      } else if (method === 'Transfer') {
+        stats.all.transfer += (paidAmount + kembalian);
+        stats.all.cash -= kembalian;
+      }
     }
     stats.all.hutang += sisaHutang;
 
@@ -676,11 +688,13 @@ function getDashboardData() {
       stats.month.txSet.add(nota);
       stats.month.omzet += total;
       stats.month.produkSales[produk] = (stats.month.produkSales[produk] || 0) + qty;
-      if (method === 'Cash') {
-        stats.month.cash += paidAmount;
-      } else if (method === 'Transfer') {
-        stats.month.transfer += (paidAmount + kembalian);
-        stats.month.cash -= kembalian;
+      if (status === 'Lunas') {
+        if (method === 'Cash') {
+          stats.month.cash += paidAmount;
+        } else if (method === 'Transfer') {
+          stats.month.transfer += (paidAmount + kembalian);
+          stats.month.cash -= kembalian;
+        }
       }
       stats.month.hutang += sisaHutang;
     }
@@ -690,11 +704,13 @@ function getDashboardData() {
       stats.today.txSet.add(nota);
       stats.today.omzet += total;
       stats.today.produkSales[produk] = (stats.today.produkSales[produk] || 0) + qty;
-      if (method === 'Cash') {
-        stats.today.cash += paidAmount;
-      } else if (method === 'Transfer') {
-        stats.today.transfer += (paidAmount + kembalian);
-        stats.today.cash -= kembalian;
+      if (status === 'Lunas') {
+        if (method === 'Cash') {
+          stats.today.cash += paidAmount;
+        } else if (method === 'Transfer') {
+          stats.today.transfer += (paidAmount + kembalian);
+          stats.today.cash -= kembalian;
+        }
       }
       stats.today.hutang += sisaHutang;
     }
